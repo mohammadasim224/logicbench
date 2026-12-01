@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; script-src 'self'">
+  <title>LogicBench</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <header id="toolbar">
+      <button class="brand" data-cmd="welcome" title="Home"><span class="logo"><span></span></span><span class="brand-text">Logic<b>Bench</b></span></button>
+      <div class="group">
+        <button data-cmd="new" title="New (Ctrl+N)"><i class="ic">＋</i><span>New</span></button>
+        <button data-cmd="open" title="Open (Ctrl+O)"><i class="ic">📂</i><span>Open</span></button>
+        <button data-cmd="save" title="Save (Ctrl+S)"><i class="ic">💾</i><span>Save</span></button>
+      </div>
+      <div class="group">
+        <button data-cmd="undo" title="Undo (Ctrl+Z)" class="icon-only">↶</button>
+        <button data-cmd="redo" title="Redo (Ctrl+Y)" class="icon-only">↷</button>
+        <button data-cmd="delete" title="Delete (Del)" class="icon-only">🗑</button>
+      </div>
+      <div class="group">
+        <button data-cmd="zoomOut" title="Zoom out (Ctrl+-)" class="icon-only">−</button>
+        <span id="zoomLabel">100%</span>
+        <button data-cmd="zoomIn" title="Zoom in (Ctrl+=)" class="icon-only">+</button>
+        <button data-cmd="fit" title="Fit to window (Ctrl+1)" class="icon-only">⤢</button>
+      </div>
+      <div class="group">
+        <button data-cmd="toggleRun" id="runBtn" class="pill on" title="Pause / resume clocks (F5)">❚❚ Pause</button>
+        <button data-cmd="resetSim" title="Reset simulation (Shift+F5)" class="icon-only">⟲</button>
+      </div>
+      <div class="group learn">
+        <button data-cmd="examples" class="fun fun-a" title="Example circuits"><i class="ic">✨</i><span>Examples</span></button>
+        <button data-cmd="challenges" class="fun fun-b" title="Challenges"><i class="ic">🏆</i><span>Challenges</span></button>
+        <button data-cmd="truthTable" class="fun fun-c" title="Truth table of this circuit (Ctrl+K)"><i class="ic">▦</i><span>Truth Table</span></button>
+      </div>
+      <div class="spacer"></div>
+      <div class="seg" id="themeSeg" role="radiogroup" aria-label="Theme" title="Theme (Ctrl+T cycles)">
+        <button data-theme-mode="light" role="radio" title="Light mode">☀️<span>Light</span></button>
+        <button data-theme-mode="dark" role="radio" title="Dark mode">🌙<span>Dark</span></button>
+        <button data-theme-mode="auto" role="radio" title="Follow the computer's setting">💻<span>Auto</span></button>
+      </div>
+      <div class="group">
+        <button data-cmd="toggleSound" id="soundBtn" class="icon-only" title="Sound effects (Ctrl+M)">🔊</button>
+        <button data-cmd="toggleGrid" id="gridBtn" class="icon-only on" title="Toggle grid (Ctrl+G)">#</button>
+        <button data-cmd="shortcuts" class="icon-only" title="Keyboard shortcuts (F1)">?</button>
+      </div>
+    </header>
+
+    <aside id="palette" aria-label="Components">
+      <input id="paletteSearch" type="search" placeholder="Search parts…" autocomplete="off">
+      <div id="paletteList"></div>
+    </aside>
+
+    <main id="stage">
+      <canvas id="canvas" tabindex="0"></canvas>
+      <canvas id="fx"></canvas>
+      <div id="empty-hint">
+        <div class="hint-card">
+          <div class="hint-emoji">⚡</div>
+          <h2>Build your first circuit!</h2>
+          <p>Drag a <b>Switch</b>, a <b>Gate</b> and a <b>Light Bulb</b> from the left.<br>Then drag from pin to pin to connect wires.</p>
+          <div class="hint-actions">
+            <button data-cmd="examples" class="fun fun-a">✨ Try an example</button>
+            <button data-cmd="challenges" class="fun fun-b">🏆 Take a challenge</button>
+          </div>
+        </div>
+      </div>
+      <div id="challengeBar" hidden></div>
+    </main>
+
+    <aside id="props" aria-label="Properties"></aside>
+
+    <footer id="status">
+      <span id="statusFile">Untitled</span>
+      <span id="statusHint"></span>
+      <span class="spacer"></span>
+      <span id="statusStars"></span>
+      <span id="statusCounts"></span>
+    </footer>
+  </div>
+
+  <div id="toast" role="status"></div>
+  <canvas id="confetti" popover="manual"></canvas>
+
+  <!-- Welcome -->
+  <dialog id="welcomeDialog" class="big">
+    <div class="welcome-hero">
+      <div class="logo big"><span></span></div>
+      <h1>Welcome to Logic<b>Bench</b></h1>
+      <p>Build digital circuits, flip switches and watch the electricity flow.</p>
+    </div>
+    <div class="welcome-cards">
+      <button class="wcard" data-cmd="new" data-close="1"><span class="wemoji">🧪</span><b>Blank Canvas</b><small>Start building from scratch</small></button>
+      <button class="wcard" data-cmd="examples" data-close="1"><span class="wemoji">✨</span><b>Examples</b><small>Explore ready-made circuits</small></button>
+      <button class="wcard" data-cmd="challenges" data-close="1"><span class="wemoji">🏆</span><b>Challenges</b><small>Solve puzzles, earn stars</small></button>
+      <button class="wcard" data-cmd="open" data-close="1"><span class="wemoji">📂</span><b>Open File</b><small>Continue a saved circuit</small></button>
+    </div>
+    <div class="welcome-foot">
+      <span id="welcomeProgress"></span>
+      <div class="seg" id="welcomeThemeSeg" role="radiogroup" aria-label="Theme">
+        <button data-theme-mode="light" role="radio">☀️<span>Light</span></button>
+        <button data-theme-mode="dark" role="radio">🌙<span>Dark</span></button>
+        <button data-theme-mode="auto" role="radio">💻<span>Auto</span></button>
+      </div>
+      <form method="dialog"><button class="ghost">Close</button></form>
+    </div>
+  </dialog>
+
+  <!-- Examples gallery -->
+  <dialog id="examplesDialog" class="big">
+    <div class="dlg-head"><h2>✨ Example Circuits</h2><form method="dialog"><button class="ghost icon-only">✕</button></form></div>
+    <p class="muted">Open an example, then click the switches to see how it works.</p>
+    <div id="examplesGrid" class="card-grid"></div>
+  </dialog>
+
+  <!-- Challenges list -->
+  <dialog id="challengesDialog" class="big">
+    <div class="dlg-head"><h2>🏆 Challenges</h2><form method="dialog"><button class="ghost icon-only">✕</button></form></div>
+    <p class="muted">Each challenge gives you the switches and bulbs. Wire up gates so the bulbs behave exactly as described. Fewer gates earn more stars!</p>
+    <div id="challengeProgress" class="progress"><div></div></div>
+    <div id="challengesGrid" class="card-grid"></div>
+  </dialog>
+
+  <!-- Result of a challenge check -->
+  <dialog id="resultDialog">
+    <div id="resultBody"></div>
+    <form method="dialog" class="row-end" id="resultActions"></form>
+  </dialog>
+
+  <!-- Truth table -->
+  <dialog id="truthDialog">
+    <div class="dlg-head"><h2>▦ Truth Table</h2><form method="dialog"><button class="ghost icon-only">✕</button></form></div>
+    <p class="muted">Every combination of the switches, and what each output does.</p>
+    <div id="truthBody"></div>
+  </dialog>
+
+  <dialog id="shortcutsDialog">
+    <div class="dlg-head"><h2>Keyboard shortcuts</h2><form method="dialog"><button class="ghost icon-only">✕</button></form></div>
+    <table class="keys">
+      <tr><td>Ctrl+N / Ctrl+O</td><td>New / Open circuit</td></tr>
+      <tr><td>Ctrl+S / Ctrl+Shift+S</td><td>Save / Save as</td></tr>
+      <tr><td>Ctrl+E</td><td>Export as PNG</td></tr>
+      <tr><td>Ctrl+Z / Ctrl+Y</td><td>Undo / Redo</td></tr>
+      <tr><td>Ctrl+X / C / V / D</td><td>Cut / Copy / Paste / Duplicate</td></tr>
+      <tr><td>Ctrl+A</td><td>Select all</td></tr>
+      <tr><td>Delete / Backspace</td><td>Delete selection</td></tr>
+      <tr><td>Arrow keys</td><td>Nudge selection (Shift = bigger step)</td></tr>
+      <tr><td>Mouse wheel</td><td>Zoom at cursor</td></tr>
+      <tr><td>Space+drag, right drag</td><td>Pan the canvas</td></tr>
+      <tr><td>Shift+click / drag box</td><td>Multi-select</td></tr>
+      <tr><td>Drag from a connected input</td><td>Move or remove that wire</td></tr>
+      <tr><td>Ctrl+K</td><td>Truth table</td></tr>
+      <tr><td>Ctrl+T / Ctrl+M</td><td>Theme / Sound</td></tr>
+      <tr><td>F5 / Shift+F5</td><td>Pause clocks / Reset simulation</td></tr>
+    </table>
+  </dialog>
+
+  <dialog id="aboutDialog">
+    <div class="dlg-head"><h2>LogicBench</h2><form method="dialog"><button class="ghost icon-only">✕</button></form></div>
+    <p>A digital-logic playground for students.</p>
+    <p class="muted">Circuits are saved as <code>.lgc</code> files (JSON).</p>
+  </dialog>
+
+  <input type="file" id="fileInput" accept=".lgc,.json" hidden>
+
+  <script src="components.js"></script>
+  <script src="sim.js"></script>
+  <script src="challenges.js"></script>
+  <script src="examples.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
