@@ -2,18 +2,27 @@
 
 A digital-logic playground for students: drag gates onto a canvas, wire them up, flip switches and watch the signals flow. It includes example circuits, 14 star-rated challenges, automatic truth tables, and light, dark and auto themes.
 
-## Download
+## Use it — no installing needed
 
-| | |
-|---|---|
-| **Windows installer** (recommended) | [LogicBench-Setup.exe](https://github.com/mohammadasim224/logicbench/releases/latest/download/LogicBench-Setup.exe) |
-| **Windows portable**, no install needed | [LogicBench-portable.exe](https://github.com/mohammadasim224/logicbench/releases/latest/download/LogicBench-portable.exe) |
-| **Mac** (Apple Silicon + Intel) | [LogicBench-mac.dmg](https://github.com/mohammadasim224/logicbench/releases/latest/download/LogicBench-mac.dmg) |
+### ▶️ [Open LogicBench in your browser](https://mohammadasim224.github.io/logicbench/)
+Runs straight away in Chrome, Edge, Firefox or Safari, with nothing to download. **Save** downloads your circuit as a `.lgc` file, and **Open** loads one back.
 
-These links always point to the newest version. All releases: https://github.com/mohammadasim224/logicbench/releases
+### Or download the app (no install)
 
-> **Windows:** the app isn't code-signed, so SmartScreen may show "Windows protected your PC". Click **More info → Run anyway**.
-> **Mac:** open the .dmg and drag LogicBench into Applications. The first time you open it, right-click the app and choose **Open**, or go to System Settings → Privacy & Security → **Open Anyway**.
+| Computer | Download | How to run |
+|---|---|---|
+| **Windows** | [⬇️ LogicBench-portable.exe](https://github.com/mohammadasim224/logicbench/releases/latest/download/LogicBench-portable.exe) | Double-click it. If you see "Windows protected your PC", click **More info → Run anyway**. |
+| **Mac** | [⬇️ LogicBench-mac.zip](https://github.com/mohammadasim224/logicbench/releases/latest/download/LogicBench-mac.zip) | Double-click the zip, then **right-click LogicBench → Open** the first time. |
+
+These links always give the newest version.
+
+<details>
+<summary>Other downloads (installer, Mac disk image, checksums)</summary>
+
+- Windows installer, which adds a Start-menu shortcut and opens `.lgc` files: [LogicBench-Setup.exe](https://github.com/mohammadasim224/logicbench/releases/latest/download/LogicBench-Setup.exe)
+- Mac disk image: [LogicBench-mac.dmg](https://github.com/mohammadasim224/logicbench/releases/latest/download/LogicBench-mac.dmg)
+- All releases and SHA-256 checksums: https://github.com/mohammadasim224/logicbench/releases
+</details>
 
 ## Development
 
