@@ -19,6 +19,8 @@
       <div class="group">
         <button data-cmd="undo" title="Undo (Ctrl+Z)" class="icon-only">↶</button>
         <button data-cmd="redo" title="Redo (Ctrl+Y)" class="icon-only">↷</button>
+        <button data-cmd="rotateCCW" title="Rotate left (Shift+R) — rotates the selection, or the whole circuit if nothing is selected" class="icon-only">↺</button>
+        <button data-cmd="rotateCW" title="Rotate right (R) — rotates the selection, or the whole circuit if nothing is selected" class="icon-only">↻</button>
         <button data-cmd="delete" title="Delete (Del)" class="icon-only">🗑</button>
       </div>
       <div class="group">
@@ -83,6 +85,7 @@
   </div>
 
   <div id="toast" role="status"></div>
+  <div id="ctxMenu" class="ctx" role="menu" hidden></div>
   <canvas id="confetti" popover="manual"></canvas>
 
   <!-- Welcome -->
@@ -147,8 +150,10 @@
       <tr><td>Ctrl+X / C / V / D</td><td>Cut / Copy / Paste / Duplicate</td></tr>
       <tr><td>Ctrl+A</td><td>Select all</td></tr>
       <tr><td>Delete / Backspace</td><td>Delete selection</td></tr>
+      <tr><td>R / Shift+R</td><td>Rotate selection (or whole circuit) right / left</td></tr>
       <tr><td>Arrow keys</td><td>Nudge selection (Shift = bigger step)</td></tr>
       <tr><td>Mouse wheel</td><td>Zoom at cursor</td></tr>
+      <tr><td>Right-click</td><td>Menu: rename, add a note, rotate, duplicate, delete…</td></tr>
       <tr><td>Space+drag, right drag</td><td>Pan the canvas</td></tr>
       <tr><td>Shift+click / drag box</td><td>Multi-select</td></tr>
       <tr><td>Drag from a connected input</td><td>Move or remove that wire</td></tr>

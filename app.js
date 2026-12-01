@@ -62,11 +62,46 @@
   function screenToWorld(sx, sy) {
     return { x: (sx - view.x) / view.zoom, y: (sy - view.y) / view.zoom };
   }
+  // Rotation: comp.rot = quarter turns clockwise (0..3).
+  const rotOf = (c) => ((c.rot | 0) % 4 + 4) % 4;
+  function rsize(c) {
+    const s = sizeOf(c);
+    return rotOf(c) % 2 ? { w: s.h, h: s.w, uw: s.w, uh: s.h } : { w: s.w, h: s.h, uw: s.w, uh: s.h };
+  }
+  // map an unrotated local point to rotated local coords (origin = rotated box top-left)
+  function rotPt(c, x, y) {
+    const s = sizeOf(c);
+    switch (rotOf(c)) {
+      case 1: return { x: s.h - y, y: x };
+      case 2: return { x: s.w - x, y: s.h - y };
+      case 3: return { x: y, y: s.w - x };
+      default: return { x, y };
+    }
+  }
+  function rotDir(c, dx, dy) {
+    switch (rotOf(c)) {
+      case 1: return { x: -dy, y: dx };
+      case 2: return { x: -dx, y: -dy };
+      case 3: return { x: dy, y: -dx };
+      default: return { x: dx, y: dy };
+    }
+  }
+  function applyRot(g, c) {
+    const s = sizeOf(c);
+    switch (rotOf(c)) {
+      case 1: g.translate(s.h, 0); g.rotate(Math.PI / 2); break;
+      case 2: g.translate(s.w, s.h); g.rotate(Math.PI); break;
+      case 3: g.translate(0, s.w); g.rotate(-Math.PI / 2); break;
+    }
+  }
+  // world position + facing direction of a pin (direction points away from the body)
   function pinPos(comp, io, p) {
     const pins = pinsOf(comp)[io === 'in' ? 'inputs' : 'outputs'];
     const pin = pins[p];
     if (!pin) return null;
-    return { x: comp.x + pin.x, y: comp.y + pin.y };
+    const q = rotPt(comp, pin.x, pin.y);
+    const d = rotDir(comp, io === 'in' ? -1 : 1, 0);
+    return { x: comp.x + q.x, y: comp.y + q.y, dx: d.x, dy: d.y };
   }
   function wireEnds(w) {
     const a = byId.get(w.from.c), b = byId.get(w.to.c);
@@ -75,9 +110,13 @@
     if (!p1 || !p2) return null;
     return [p1, p2];
   }
+  // p1 = output pin, p2 = input pin; each may carry a facing direction (dx,dy)
   function bezierPts(p1, p2) {
-    const dx = Math.max(30, Math.abs(p2.x - p1.x) / 2);
-    return [p1, { x: p1.x + dx, y: p1.y }, { x: p2.x - dx, y: p2.y }, p2];
+    const d1 = p1.dx != null ? p1 : { dx: 1, dy: 0 };
+    const d2 = p2.dx != null ? p2 : { dx: -1, dy: 0 };
+    const horiz = d1.dy === 0 && d2.dy === 0 && d1.dx === 1 && d2.dx === -1;
+    const k = horiz ? Math.max(30, Math.abs(p2.x - p1.x) / 2) : Math.max(30, Math.min(160, Math.hypot(p2.x - p1.x, p2.y - p1.y) * 0.45));
+    return [p1, { x: p1.x + d1.dx * k, y: p1.y + d1.dy * k }, { x: p2.x + d2.dx * k, y: p2.y + d2.dy * k }, p2];
   }
   function bezierAt(pts, t) {
     const u = 1 - t;
@@ -92,7 +131,7 @@
     return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
   }
   function bbox(comp) {
-    const s = sizeOf(comp);
+    const s = rsize(comp);
     return { x: comp.x, y: comp.y, w: s.w, h: s.h };
   }
 
@@ -103,14 +142,14 @@
     for (let i = circuit.components.length - 1; i >= 0; i--) {
       const c = circuit.components[i];
       const pins = pinsOf(c);
-      pins.inputs.forEach((pin, p) => {
-        const d = Math.hypot(c.x + pin.x - wx, c.y + pin.y - wy);
-        if (d <= bestD) { bestD = d; best = { c: c.id, p, io: 'in', x: c.x + pin.x, y: c.y + pin.y }; }
-      });
-      pins.outputs.forEach((pin, p) => {
-        const d = Math.hypot(c.x + pin.x - wx, c.y + pin.y - wy);
-        if (d <= bestD) { bestD = d; best = { c: c.id, p, io: 'out', x: c.x + pin.x, y: c.y + pin.y }; }
-      });
+      for (const io of ['in', 'out']) {
+        const list = io === 'in' ? pins.inputs : pins.outputs;
+        for (let p = 0; p < list.length; p++) {
+          const q = pinPos(c, io, p);
+          const d = Math.hypot(q.x - wx, q.y - wy);
+          if (d <= bestD) { bestD = d; best = { c: c.id, p, io, x: q.x, y: q.y, dx: q.dx, dy: q.dy }; }
+        }
+      }
     }
     return best;
   }
@@ -225,7 +264,7 @@
     }
     const unknown = data.components.filter((c) => !DEFS[c.type]);
     const comps = data.components.filter((c) => DEFS[c.type]).map((c) => ({
-      id: String(c.id), type: c.type, x: Number(c.x) || 0, y: Number(c.y) || 0,
+      id: String(c.id), type: c.type, x: Number(c.x) || 0, y: Number(c.y) || 0, rot: ((c.rot | 0) % 4 + 4) % 4,
       props: Object.assign({}, DEFS[c.type].defaults || {}, c.props || {}),
     }));
     circuit = { components: comps, wires: data.wires.map((w) => ({ id: String(w.id), from: { c: String(w.from.c), p: w.from.p | 0 }, to: { c: String(w.to.c), p: w.to.p | 0 } })) };
@@ -386,6 +425,30 @@
       selection = newSel;
     });
   }
+  // Rotate the selection (or the whole circuit when nothing is selected) 90° as one rigid block.
+  function rotateSelection(dir) {
+    let comps = circuit.components.filter((c) => selection.has(c.id));
+    const whole = !comps.length;
+    if (whole) comps = circuit.components.slice();
+    if (!comps.length) return;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const c of comps) { const b = bbox(c); x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); }
+    const cx = snap((x0 + x1) / 2), cy = snap((y0 + y1) / 2);
+    mutate(() => {
+      for (const c of comps) {
+        const b = bbox(c);
+        const bx = b.x + b.w / 2, by = b.y + b.h / 2;
+        const nx = dir > 0 ? cx - (by - cy) : cx + (by - cy);
+        const ny = dir > 0 ? cy + (bx - cx) : cy - (bx - cx);
+        c.rot = (((c.rot | 0) + (dir > 0 ? 1 : 3)) % 4);
+        const s = rsize(c);
+        c.x = snap(nx - s.w / 2);
+        c.y = snap(ny - s.h / 2);
+      }
+    });
+    sfx('place');
+    if (whole) toast(dir > 0 ? '↻ Rotated the whole circuit' : '↺ Rotated the whole circuit');
+  }
   function nudge(dx, dy) {
     const comps = circuit.components.filter((c) => selection.has(c.id));
     if (!comps.length) return;
@@ -486,6 +549,7 @@
       const sel = opts.selection && selection.has(c.id);
       g.save();
       g.translate(c.x, c.y);
+      applyRot(g, c);
       const born = opts.animate && spawnAt.get(c.id);
       if (born) {
         const t = (performance.now() - born) / 260;
@@ -558,8 +622,9 @@
     // wire being dragged
     if (drag && drag.kind === 'wire') {
       const anchor = drag.anchor;
-      const end = drag.target ? { x: drag.target.x, y: drag.target.y } : { x: mouse.wx, y: mouse.wy };
-      const pts = drag.from ? bezierPts(anchor, end) : bezierPts(end, anchor);
+      const end = drag.target ? drag.target : { x: mouse.wx, y: mouse.wy };
+      const pts = drag.from ? bezierPts(anchor, end.dx != null ? end : { x: end.x, y: end.y, dx: Math.sign(anchor.x - end.x) || -1, dy: 0 })
+        : bezierPts(end.dx != null ? end : { x: end.x, y: end.y, dx: Math.sign(anchor.x - end.x) || 1, dy: 0 }, anchor);
       ctx.save();
       ctx.setLineDash([6, 4]);
       strokeBezier(ctx, pts, COLORS.accent, 2.5, 1);
@@ -626,10 +691,12 @@
 
   canvas.addEventListener('mousedown', (e) => {
     canvas.focus();
+    if (e.button === 0) closeCtxMenu();
     updateMouse(e);
     if (e.button === 1 || e.button === 2 || (e.button === 0 && spaceDown)) {
       e.preventDefault();
-      drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y };
+      closeCtxMenu();
+      drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, button: e.button, wx: mouse.wx, wy: mouse.wy };
       canvas.style.cursor = 'grabbing';
       return;
     }
@@ -639,7 +706,7 @@
     const pin = pinAt(wx, wy);
     if (pin) {
       if (pin.io === 'out') {
-        drag = { kind: 'wire', from: { c: pin.c, p: pin.p }, anchor: { x: pin.x, y: pin.y }, target: null };
+        drag = { kind: 'wire', from: { c: pin.c, p: pin.p }, anchor: pin, target: null };
       } else {
         const existing = wireToInput(pin.c, pin.p);
         if (existing) {
@@ -649,7 +716,7 @@
           const a = pinPos(src, 'out', existing.from.p);
           drag = { kind: 'wire', from: existing.from, anchor: a, target: null, removed: existing, pre };
         } else {
-          drag = { kind: 'wire', to: { c: pin.c, p: pin.p }, anchor: { x: pin.x, y: pin.y }, target: null };
+          drag = { kind: 'wire', to: { c: pin.c, p: pin.p }, anchor: pin, target: null };
         }
       }
       needsRender = true;
@@ -751,6 +818,10 @@
     needsRender = true;
     canvas.style.cursor = spaceDown ? 'grab' : 'default';
 
+    if (d.kind === 'pan' && d.button === 2 && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 5) {
+      openCtxMenu(e.clientX, e.clientY, d.wx, d.wy);
+      return;
+    }
     if (d.kind === 'move') {
       if (d.pressed) sim.stateOf(d.pressed).pressed = false;
       if (d.moved) {
@@ -931,13 +1002,14 @@
         <div class="kv"><span>Gates &amp; flip-flops</span><b>${gates}</b></div>
         <div class="kv"><span>Wires</span><b>${circuit.wires.length}</b></div>
         <div class="kv"><span>Clocks</span><b>${running ? '▶ running' : '❚❚ paused'}</b></div>
-        ${challenge ? `<h4>Current challenge</h4><div class="info-card" style="--cat:#f59e0b"><b>${esc(challenge.emoji || '🏆')} ${esc(challenge.title)}</b><br><span class="muted">${esc(challenge.goal)}</span></div>` : ''}
+        ${challenge ? `<h4>Current challenge</h4><div class="info-card" style="--cat:#f59e0b"><b>${esc(challenge.emoji || '🏆')} ${esc(challenge.title)}</b><br><span class="muted">${esc(challenge.goal)}</span>${challenge.kind === 'sequential' && challenge.steps ? `<ol class="steps">${challenge.steps.map((st) => `<li><b>${esc(st.label || '')}</b> <span class="muted">${esc(Object.entries(st.set || {}).map(([k, v]) => k + '=' + v).join(', '))}${st.expect ? ' → ' + esc(Object.entries(st.expect).map(([k, v]) => k + '=' + v).join(', ')) : ''}</span></li>`).join('')}</ol>` : ''}</div>` : ''}
         <h4>Tips</h4>
         <ul>
           <li>Drag parts in from the left.</li>
           <li>Drag pin → pin to make a wire.</li>
           <li>Click a switch to flip it.</li>
           <li>Hold a push button down.</li>
+          <li>Right-click a part for more options.</li>
           <li>Wheel zooms, right-drag pans.</li>
           <li>Ctrl+K shows the truth table.</li>
         </ul>`;
@@ -969,7 +1041,7 @@
       panel.appendChild(card);
     }
     if (d.truthTable) panel.appendChild(gateTruthTable(comp));
-    for (const pr of d.props || []) panel.appendChild(propField(comp, pr));
+    for (const pr of d.props || []) if (!(pr.key === 'on' && d.interactive === 'toggle')) panel.appendChild(propField(comp, pr));
     if (d.interactive === 'toggle') {
       const f = document.createElement('div');
       f.className = 'field';
@@ -997,6 +1069,15 @@
       dup.textContent = 'Duplicate';
       dup.addEventListener('click', () => { if (copySelection()) paste(); });
       row.appendChild(dup);
+    }
+    if (!wireOnly) {
+      const rl = document.createElement('button');
+      rl.textContent = '↺'; rl.title = 'Rotate left (Shift+R)';
+      rl.addEventListener('click', () => rotateSelection(-1));
+      const rr = document.createElement('button');
+      rr.textContent = '↻ Rotate'; rr.title = 'Rotate right (R)';
+      rr.addEventListener('click', () => rotateSelection(1));
+      row.append(rl, rr);
     }
     const del = document.createElement('button');
     del.textContent = 'Delete';
@@ -1266,7 +1347,7 @@
       const was = prevBulb.get(c.id);
       prevBulb.set(c.id, lit);
       if (lit && was === false && layers.stage.parts.length < 400) {
-        const s0 = sizeOf(c);
+        const s0 = rsize(c);
         sparkleAt((c.x + s0.w / 2) * view.zoom + view.x, (c.y + s0.h / 2) * view.zoom + view.y, c.props.color);
       }
     }
@@ -1366,11 +1447,19 @@
     const inNames = challenge.inputs, outNames = challenge.outputs;
     let table = '';
     if (rows.length) {
-      table = '<div class="tt-wrap"><table class="tt"><tr>' + inNames.map((n) => `<th>${esc(n)}</th>`).join('') +
+      const seq = challenge.kind === 'sequential';
+      const cell = (v) => (v == null ? '<td class="v0">–</td>' : `<td class="v${v ? 1 : 0}">${v}</td>`);
+      table = '<div class="tt-wrap"><table class="tt"><tr>' + (seq ? '<th>#</th><th>Step</th>' : '') + inNames.map((n) => `<th>${esc(n)}</th>`).join('') +
         outNames.map((n, i) => `<th class="out${i === 0 ? ' sep' : ''}">${esc(n)} wanted</th><th class="out">${esc(n)} got</th>`).join('') + '<th></th></tr>' +
-        rows.map((r) => `<tr class="${r.ok ? 'good' : 'bad'}">` + inNames.map((n) => `<td class="v${r.inputs[n]}">${r.inputs[n]}</td>`).join('') +
-          outNames.map((n, i) => `<td class="v${r.expected[n]}${i === 0 ? ' sep' : ''}">${r.expected[n]}</td><td class="v${r.got[n] ? 1 : 0}">${r.got[n] == null ? '–' : r.got[n]}</td>`).join('') +
-          `<td>${r.ok ? '✅' : '❌'}</td></tr>`).join('') + '</table></div>';
+        rows.map((r, ri) => `<tr class="${r.ok ? 'good' : 'bad'}">` +
+          (seq ? `<td class="v0">${r.step != null ? r.step : ri + 1}</td><td style="text-align:left;white-space:nowrap">${esc(r.label || '')}</td>` : '') +
+          inNames.map((n) => cell(r.inputs ? r.inputs[n] : null)).join('') +
+          outNames.map((n, i) => {
+            const e = r.expected ? r.expected[n] : null, g = r.got ? r.got[n] : null;
+            return `<td class="${e == null ? 'v0' : 'v' + (e ? 1 : 0)}${i === 0 ? ' sep' : ''}">${e == null ? '·' : e}</td>` + cell(g);
+          }).join('') +
+          `<td>${r.ok ? '✅' : '❌'}</td></tr>`).join('') + '</table></div>' +
+        (seq ? '<p class="muted" style="margin:6px 0 0">The steps run in order, and the circuit keeps its memory between them. A “·” means that output isn’t checked on that step.</p>' : '');
     }
     if (res.pass) {
       const prev = progress[challenge.id] || 0;
@@ -1418,6 +1507,155 @@
     openDialog('truthDialog');
   }
 
+
+  // ---------- right-click context menu ----------
+  const ctxEl = $('ctxMenu');
+  const ctxOpen = () => !ctxEl.hidden;
+  function closeCtxMenu() { if (!ctxEl.hidden) { ctxEl.hidden = true; ctxEl.innerHTML = ''; } }
+  window.addEventListener('mousedown', (e) => { if (!ctxEl.contains(e.target) && e.button !== 2) closeCtxMenu(); }, true);
+  window.addEventListener('blur', closeCtxMenu);
+  window.addEventListener('resize', closeCtxMenu);
+  canvas.addEventListener('wheel', closeCtxMenu, { passive: true });
+
+  function focusProp(key) {
+    refreshProps(true);
+    requestAnimationFrame(() => {
+      const inp = document.querySelector(`#props [data-key="${key}"]`);
+      if (inp) { inp.focus(); if (inp.select) inp.select(); }
+    });
+  }
+  function addNote(wx, wy, text) {
+    mutate(() => {
+      const c = { id: newId('c'), type: 'label', x: snap(wx), y: snap(wy), rot: 0, props: Object.assign({}, DEFS.label.defaults || {}, { text: text || 'Note' }) };
+      circuit.components.push(c);
+      spawnAt.set(c.id, performance.now());
+      selection = new Set([c.id]);
+    });
+    sfx('place');
+    focusProp('text');
+  }
+  function reorder(toFront) {
+    const sel = circuit.components.filter((c) => selection.has(c.id));
+    if (!sel.length) return;
+    mutate(() => {
+      const rest = circuit.components.filter((c) => !selection.has(c.id));
+      circuit.components = toFront ? rest.concat(sel) : sel.concat(rest);
+    });
+  }
+  function disconnectSelection() {
+    const ids = new Set(circuit.components.filter((c) => selection.has(c.id)).map((c) => c.id));
+    if (!circuit.wires.some((w) => ids.has(w.from.c) || ids.has(w.to.c))) { toast('No wires to disconnect'); return; }
+    mutate(() => { circuit.wires = circuit.wires.filter((w) => !ids.has(w.from.c) && !ids.has(w.to.c)); });
+    sfx('delete');
+  }
+
+  function openCtxMenu(cx, cy, wx, wy) {
+    const items = [];
+    const comp = compAt(wx, wy);
+    const wire = comp ? null : wireAt(wx, wy);
+    const sep = () => items.push({ sep: true });
+    if (comp) {
+      if (!selection.has(comp.id)) selection = new Set([comp.id]);
+      const d = DEFS[comp.type];
+      const many = selection.size > 1;
+      items.push({ head: many ? `${selection.size} items selected` : `${CAT_EMOJI[d.category] || '🔧'} ${d.label}${comp.props && comp.props.name ? ' “' + comp.props.name + '”' : ''}` });
+      if (!many) {
+        if ((d.props || []).some((p) => p.key === 'name')) items.push({ icon: '✏️', label: comp.props.name ? 'Rename…' : 'Add a name…', act: () => focusProp('name') });
+        if (comp.type === 'label') items.push({ icon: '✏️', label: 'Edit text…', act: () => focusProp('text') });
+        if (d.interactive === 'toggle') items.push({ icon: comp.props.on ? '⭘' : '⏻', label: comp.props.on ? 'Turn off' : 'Turn on', act: () => { comp.props.on = !comp.props.on; sfx(comp.props.on ? 'on' : 'off'); markDirty(); refreshProps(true); } });
+        const editable = (d.props || []).filter((p) => p.key !== 'name' && p.key !== 'text' && p.key !== 'on');
+        if (editable.length) items.push({ icon: '⚙️', label: `Change ${editable.map((p) => p.label.toLowerCase()).join(', ')}…`, act: () => focusProp(editable[0].key) });
+      }
+      if (comp.type !== 'label') {
+        const b = bbox(comp);
+        items.push({ icon: '📝', label: 'Add a note next to it', act: () => addNote(b.x, b.y - 30, many ? 'Note' : (d.label + ' – note')) });
+      }
+      sep();
+      items.push({ icon: '↻', label: 'Rotate right', key: 'R', act: () => rotateSelection(1) });
+      items.push({ icon: '↺', label: 'Rotate left', key: 'Shift+R', act: () => rotateSelection(-1) });
+      sep();
+      items.push({ icon: '⧉', label: 'Duplicate', key: 'Ctrl+D', act: () => { if (copySelection()) paste(); } });
+      items.push({ icon: '📋', label: 'Copy', key: 'Ctrl+C', act: () => { copySelection(); toast('Copied'); } });
+      items.push({ icon: '✂️', label: 'Cut', key: 'Ctrl+X', act: () => { if (copySelection()) deleteSelection(); } });
+      sep();
+      items.push({ icon: '⬆️', label: 'Bring to front', act: () => reorder(true) });
+      items.push({ icon: '⬇️', label: 'Send to back', act: () => reorder(false) });
+      items.push({ icon: '🔌', label: 'Disconnect all wires', act: disconnectSelection });
+      sep();
+      items.push({ icon: '🗑', label: many ? `Delete ${selection.size} items` : 'Delete', key: 'Del', danger: true, act: deleteSelection });
+    } else if (wire) {
+      selection = new Set([wire.id]);
+      const on = sim.outValue(wire.from.c, wire.from.p);
+      items.push({ head: `〰️ Wire (signal ${on ? '1 – on' : '0 – off'})` });
+      items.push({ icon: '📝', label: 'Add a note here', act: () => addNote(wx + 10, wy - 30, 'Note') });
+      sep();
+      items.push({ icon: '🗑', label: 'Delete wire', key: 'Del', danger: true, act: deleteSelection });
+    } else {
+      selection.clear();
+      items.push({ head: '🧪 Canvas' });
+      items.push({ icon: '📝', label: 'Add a note here', act: () => addNote(wx, wy, 'Note') });
+      const quick = [['switch', '🎛️'], ['button', '🔘'], ['clock', '⏱️'], ['bulb', '💡'], ['and', '🔀'], ['or', '🔀'], ['not', '🔀'], ['xor', '🔀'], ['nand', '🔀'], ['nor', '🔀']];
+      const allowed = challenge && challenge.allowed ? new Set(challenge.allowed) : null;
+      items.push({
+        icon: '➕', label: 'Add part', sub: quick.filter(([t]) => DEFS[t] && (!allowed || DEFS[t].category !== 'Gates' || allowed.has(t)))
+          .map(([t, ic]) => ({ icon: ic, label: DEFS[t].label, act: () => addComponent(t, wx, wy) })),
+      });
+      if (clipboard) items.push({ icon: '📋', label: 'Paste', key: 'Ctrl+V', act: paste });
+      sep();
+      items.push({ icon: '⬚', label: 'Select all', key: 'Ctrl+A', act: selectAll });
+      if (circuit.components.length) {
+        items.push({ icon: '↻', label: 'Rotate whole circuit right', key: 'R', act: () => rotateSelection(1) });
+        items.push({ icon: '↺', label: 'Rotate whole circuit left', key: 'Shift+R', act: () => rotateSelection(-1) });
+        items.push({ icon: '⤢', label: 'Fit to window', key: 'Ctrl+1', act: fitView });
+        items.push({ icon: '▦', label: 'Truth table', key: 'Ctrl+K', act: showTruthTable });
+      }
+    }
+    needsRender = true;
+    refreshProps();
+    renderCtx(items, cx, cy);
+  }
+
+  function renderCtx(items, cx, cy) {
+    ctxEl.innerHTML = '';
+    const build = (list, host) => {
+      for (const it of list) {
+        if (it.sep) { const hr = document.createElement('div'); hr.className = 'ctx-sep'; host.appendChild(hr); continue; }
+        if (it.head) { const h = document.createElement('div'); h.className = 'ctx-head'; h.textContent = it.head; host.appendChild(h); continue; }
+        const b = document.createElement('button');
+        b.className = 'ctx-item' + (it.danger ? ' danger' : '') + (it.sub ? ' has-sub' : '');
+        b.innerHTML = `<span class="ctx-ic">${it.icon || ''}</span><span class="ctx-label"></span>${it.key ? `<kbd>${it.key}</kbd>` : ''}${it.sub ? '<span class="ctx-arrow">▸</span>' : ''}`;
+        b.querySelector('.ctx-label').textContent = it.label;
+        if (it.sub) {
+          const subEl = document.createElement('div');
+          subEl.className = 'ctx ctx-sub';
+          build(it.sub, subEl);
+          b.appendChild(subEl);
+        } else {
+          b.addEventListener('click', (e) => { e.stopPropagation(); closeCtxMenu(); it.act(); canvas.focus(); });
+        }
+        host.appendChild(b);
+      }
+    };
+    build(items, ctxEl);
+    ctxEl.hidden = false;
+    // keep the menu on screen
+    const r = ctxEl.getBoundingClientRect();
+    const x = Math.min(cx, window.innerWidth - r.width - 6), y = Math.min(cy, window.innerHeight - r.height - 6);
+    ctxEl.style.left = Math.max(6, x) + 'px';
+    ctxEl.style.top = Math.max(6, y) + 'px';
+    ctxEl.classList.toggle('flip-sub', x + r.width + 200 > window.innerWidth);
+    const first = ctxEl.querySelector('.ctx-item');
+    if (first) first.focus({ preventScroll: true });
+  }
+  // keyboard navigation inside the menu
+  ctxEl.addEventListener('keydown', (e) => {
+    const items = [...ctxEl.querySelectorAll(':scope > .ctx-item')];
+    const i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeCtxMenu(); canvas.focus(); }
+  });
+
   // ---------- command dispatcher ----------
   const textCmds = { undo: 'undo', redo: 'redo', cut: 'cut', copy: 'copy', paste: 'paste', selectAll: 'selectAll', delete: 'delete' };
   async function run(cmd) {
@@ -1439,6 +1677,8 @@
       case 'paste': return paste();
       case 'duplicate': if (copySelection()) paste(); return;
       case 'delete': return deleteSelection();
+      case 'rotateCW': return rotateSelection(1);
+      case 'rotateCCW': return rotateSelection(-1);
       case 'selectAll': return selectAll();
       case 'zoomIn': return zoomCenter(1.2);
       case 'zoomOut': return zoomCenter(1 / 1.2);
@@ -1493,7 +1733,9 @@
       if (!isElectron || e.key === 'Backspace') { e.preventDefault(); deleteSelection(); }
       return;
     }
+    if ((e.key === 'r' || e.key === 'R') && !mod && !e.altKey) { e.preventDefault(); rotateSelection(e.shiftKey ? -1 : 1); return; }
     if (e.key === ' ' && !spaceDown) { spaceDown = true; canvas.style.cursor = 'grab'; e.preventDefault(); return; }
+    if (e.key === 'Escape' && ctxOpen()) { closeCtxMenu(); return; }
     if (e.key === 'Escape') {
       if (drag && drag.kind === 'wire' && drag.removed) { circuit.wires.push(drag.removed); }
       if (drag && drag.kind === 'move' && drag.moved) { for (const [id, o] of drag.orig) { const c = byId.get(id); if (c) { c.x = o.x; c.y = o.y; } } undoStack.pop(); }
