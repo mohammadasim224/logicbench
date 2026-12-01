@@ -91,6 +91,9 @@ function buildMenu() {
       item('Duplicate', 'duplicate', 'CmdOrCtrl+D'),
       item('Delete', 'delete', 'Delete'),
       { type: 'separator' },
+      item('Rotate Right', 'rotateCW', 'R', { registerAccelerator: false }),
+      item('Rotate Left', 'rotateCCW', 'Shift+R', { registerAccelerator: false }),
+      { type: 'separator' },
       item('Select All', 'selectAll', 'CmdOrCtrl+A'),
     ],
   });

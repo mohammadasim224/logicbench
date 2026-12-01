@@ -85,25 +85,68 @@
   }
 
   // ---------- 5. Memory latch ----------
-  // Cross-coupled NOR gates. A NOR latch that starts with both inputs at 0 flips
-  // between 1 and 0 forever in a unit-delay simulator, so the top-left parts make
-  // a short power-on pulse (High -> Buffer -> NOT) that resets the latch once.
+  // Two cross-coupled NOR gates. The simulator breaks the power-on tie the way
+  // real gates do (the gate added first is a hair faster), so no tricks are needed.
+  // The Q-bar gate is added first, so the latch wakes up calm at Q = 0.
   function memoryLatch() {
     var b = builder();
     title(b, 'Memory latch: it remembers!');
-    var hi = b.add('high', 40, 80, {});
-    var buf = b.add('buffer', 140, 70, {});
-    var inv = b.add('not', 240, 70, {});
-    var reset = b.add('button', 40, 180, { name: 'Reset' });
-    var set = b.add('button', 40, 300, { name: 'Set' });
-    var g1 = b.add('nor', 360, 140, { inputs: 3 });
-    var g2 = b.add('nor', 360, 300, {});
-    var q = bulb(b, 520, 140, 'Q'), qb = bulb(b, 520, 300, 'Q-bar', '#fb923c');
-    b.wire(hi, 0, buf, 0); b.wire(buf, 0, inv, 0);
-    b.wire(reset, 0, g1, 0); b.wire(g2, 0, g1, 1); b.wire(inv, 0, g1, 2);
+    var reset = b.add('button', 40, 100, { name: 'Reset' });
+    var set = b.add('button', 40, 260, { name: 'Set' });
+    var g2 = b.add('nor', 200, 250, {});
+    var g1 = b.add('nor', 200, 90, {});
+    var q = bulb(b, 360, 90, 'Q'), qb = bulb(b, 360, 250, 'Q-bar', '#fb923c');
+    b.wire(reset, 0, g1, 0); b.wire(g2, 0, g1, 1);
     b.wire(set, 0, g2, 0); b.wire(g1, 0, g2, 1);
     b.wire(g1, 0, q, 0); b.wire(g2, 0, qb, 0);
-    note(b, 380, 'Press Set and Q lights up and STAYS lit. Press Reset to turn it off again.\nThe High, Buffer and NOT at the top send one tiny power-on pulse so the latch starts calm at Q = 0.');
+    note(b, 340, 'Press Set and Q lights up and STAYS lit. Press Reset to turn it off again.\nEach NOR gate feeds the other, and that loop is what remembers the bit.');
+    return b.circuit();
+  }
+
+  // ---------- 5b. Gated D latch ----------
+  // NAND(D, EN) is an active-low "set"; NAND(that, EN) is an active-low "reset".
+  function gatedDLatch() {
+    var b = builder();
+    title(b, 'Gated D latch: a memory with a door');
+    var d = sw(b, 40, 100, 'D'), en = sw(b, 40, 260, 'EN');
+    var sn = b.add('nand', 180, 90, {}), rn = b.add('nand', 180, 250, {});
+    var q = b.add('nand', 340, 90, {}), qb = b.add('nand', 340, 250, {});
+    var lq = bulb(b, 480, 90, 'Q'), lqb = bulb(b, 480, 250, 'Q̅', '#fb923c');
+    b.wire(d, 0, sn, 0); b.wire(en, 0, sn, 1);
+    b.wire(sn, 0, rn, 0); b.wire(en, 0, rn, 1);
+    b.wire(sn, 0, q, 0); b.wire(qb, 0, q, 1);
+    b.wire(rn, 0, qb, 0); b.wire(q, 0, qb, 1);
+    b.wire(q, 0, lq, 0); b.wire(qb, 0, lqb, 0);
+    note(b, 340, 'While EN is on, the door is open and Q copies D.\nTurn EN off and the door shuts: Q keeps its value, whatever D does.\nThe two NAND gates on the right are a memory latch; the two on the left are the door.');
+    return b.circuit();
+  }
+
+  // ---------- 5c. Master-slave JK flip-flop from NAND gates ----------
+  function jkMasterSlave() {
+    var b = builder();
+    title(b, 'JK flip-flop built from NAND gates');
+    var j = sw(b, 40, 90, 'J'), clk = sw(b, 40, 200, 'CLK'), k = sw(b, 40, 310, 'K');
+    var m1 = b.add('nand', 160, 80, { inputs: 3 }), m2 = b.add('nand', 160, 290, { inputs: 3 });
+    var mq = b.add('nand', 300, 90, {}), mqb = b.add('nand', 300, 300, {});
+    var inv = b.add('not', 300, 190, {});
+    var s1 = b.add('nand', 440, 90, {}), s2 = b.add('nand', 440, 300, {});
+    var q = b.add('nand', 580, 90, {}), qb = b.add('nand', 580, 300, {});
+    var lq = bulb(b, 720, 90, 'Q'), lqb = bulb(b, 720, 300, 'Q̅', '#fb923c');
+    b.add('label', 160, 200, { text: 'Master', fontSize: 14 });
+    b.add('label', 500, 200, { text: 'Slave', fontSize: 14 });
+    // master: listens to J and K (and the fed-back Q, Q-bar) while CLK is on
+    b.wire(j, 0, m1, 0); b.wire(clk, 0, m1, 1); b.wire(qb, 0, m1, 2);
+    b.wire(k, 0, m2, 0); b.wire(clk, 0, m2, 1); b.wire(q, 0, m2, 2);
+    b.wire(m1, 0, mq, 0); b.wire(mqb, 0, mq, 1);
+    b.wire(m2, 0, mqb, 0); b.wire(mq, 0, mqb, 1);
+    // slave: copies the master while CLK is off
+    b.wire(clk, 0, inv, 0);
+    b.wire(mq, 0, s1, 0); b.wire(inv, 0, s1, 1);
+    b.wire(mqb, 0, s2, 0); b.wire(inv, 0, s2, 1);
+    b.wire(s1, 0, q, 0); b.wire(qb, 0, q, 1);
+    b.wire(s2, 0, qb, 0); b.wire(q, 0, qb, 1);
+    b.wire(q, 0, lq, 0); b.wire(qb, 0, lqb, 0);
+    note(b, 400, 'Master (left): while CLK is on, it listens to J and K. The slave ignores it.\nSlave (right): when CLK goes off, it copies the master to Q and the master stops listening.\nSo Q changes once per clock pulse: J sets, K resets, J and K together flip, neither keeps.');
     return b.circuit();
   }
 
@@ -200,6 +243,10 @@
       description: 'Add three bits (A, B and a carry-in) using two half adders and an OR gate.', circuit: fullAdder() },
     { id: 'memory-latch', title: 'Memory latch', emoji: '🧠', level: 'Advanced',
       description: 'Two cross-coupled NOR gates remember one bit: press Set to store 1 and Reset to clear it.', circuit: memoryLatch() },
+    { id: 'gated-d-latch', title: 'Gated D latch', emoji: '🚪', level: 'Advanced',
+      description: 'Four NAND gates make a memory with a door: Q copies D while EN is on and holds it when EN is off.', circuit: gatedDLatch() },
+    { id: 'jk-master-slave', title: 'JK flip-flop from NAND gates', emoji: '🎛️', level: 'Advanced',
+      description: 'A master latch and a slave latch built from NAND gates make a JK flip-flop that changes once per clock pulse.', circuit: jkMasterSlave() },
     { id: 'counter-4bit', title: '4-bit binary counter', emoji: '🔢', level: 'Advanced',
       description: 'A clock ripples through four T flip-flops to count from 0 to F on a hex display.', circuit: counter4() }
   ];

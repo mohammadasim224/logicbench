@@ -75,7 +75,9 @@
     }
 
     var rows = [];
-    if (!missing.length) {
+    if (!missing.length && challenge.kind === 'sequential') {
+      rows = runSteps(challenge, circuit, inComps, outComps, LogicDefs, LogicSim);
+    } else if (!missing.length) {
       var nIn = challenge.inputs.length;
       for (var m = 0; m < (1 << nIn); m++) {
         var inp = {};
@@ -101,6 +103,38 @@
     var stars = 0;
     if (pass) stars = gateCount <= challenge.stars[3] ? 3 : gateCount <= challenge.stars[2] ? 2 : 1;
     return { pass: pass, missing: missing, disallowed: disallowed, rows: rows, gateCount: gateCount, stars: stars };
+  }
+
+  // Sequential challenge: ONE sim for all steps, so the circuit keeps its memory.
+  // All inputs start at 0 and the circuit settles at power-on (no row). Each step
+  // changes only the inputs it lists, settles, then reads every bulb. A step may
+  // list only some outputs in `expect`; `differ: ['Q', 'Qn']` additionally asks
+  // that those two outputs are opposite (used where the value is not fixed, e.g.
+  // straight after power-on). A step that does not settle is wrong.
+  function runSteps(challenge, circuit, inComps, outComps, LogicDefs, LogicSim) {
+    var work = clone(circuit), sim = LogicSim.create(LogicDefs), byId = {}, state = {}, rows = [];
+    work.components.forEach(function (c) { byId[c.id] = c; });
+    challenge.inputs.forEach(function (n) { state[n] = 0; });
+    function apply() {
+      challenge.inputs.forEach(function (n) {
+        inComps[n].forEach(function (id) { drive(byId[id], sim, state[n]); });
+      });
+    }
+    apply();
+    settleStable(sim, work);
+    challenge.steps.forEach(function (st, idx) {
+      Object.keys(st.set || {}).forEach(function (n) { if (n in state) state[n] = st.set[n] ? 1 : 0; });
+      apply();
+      var ok = settleStable(sim, work), got = {}, expected = {};
+      challenge.outputs.forEach(function (o) { got[o] = bulbValue(sim, outComps[o]); });
+      Object.keys(st.expect || {}).forEach(function (o) {
+        expected[o] = st.expect[o] ? 1 : 0;
+        if (got[o] !== expected[o]) ok = false;
+      });
+      if (st.differ && got[st.differ[0]] === got[st.differ[1]]) ok = false;
+      rows.push({ step: idx + 1, label: st.label, inputs: clone(state), expected: expected, got: got, ok: ok });
+    });
+    return rows;
   }
 
   // ---------- truth table ----------
@@ -254,7 +288,83 @@
       hint: 'Two half adders and one OR gate will do it. Pass the first Sum into the second half adder along with Cin.',
       inputs: ['A', 'B', 'Cin'], outputs: ['Sum', 'Cout'],
       expected: function (i) { var t = i.A + i.B + i.Cin; return { Sum: t & 1, Cout: t >> 1 }; },
-      stars: { 3: 5, 2: 8 } })
+      stars: { 3: 5, 2: 8 } }),
+
+    // ---------- memory: sequential challenges (steps run in order, state carries over) ----------
+    ch({ id: 'sr-latch-nor', kind: 'sequential', title: 'Memory from NOR gates', emoji: '🧠', level: 3,
+      story: 'Computers remember things using loops of gates. Two NOR gates that feed each other can remember one bit, like a light that stays on after you let go of the button.',
+      goal: 'Using only NOR gates, build an SR latch. S (set) turns Q on, R (reset) turns Q off, and when both are off Q must remember. Qn is always the opposite of Q.',
+      hint: 'Use two NOR gates. Gate 1 takes R and the output of gate 2, and it drives Q. Gate 2 takes S and the output of gate 1, and it drives Qn. The crossed wires make the memory.',
+      inputs: ['S', 'R'], outputs: ['Q', 'Qn'],
+      allowed: ['nor'],
+      steps: [
+        { label: 'Power on (Q and Qn opposite)', set: {}, differ: ['Q', 'Qn'] },
+        { label: 'Set', set: { S: 1 }, expect: { Q: 1, Qn: 0 } },
+        { label: 'Hold (remember 1)', set: { S: 0 }, expect: { Q: 1, Qn: 0 } },
+        { label: 'Reset', set: { R: 1 }, expect: { Q: 0, Qn: 1 } },
+        { label: 'Hold (remember 0)', set: { R: 0 }, expect: { Q: 0, Qn: 1 } },
+        { label: 'Set again', set: { S: 1 }, expect: { Q: 1, Qn: 0 } },
+        { label: 'Hold (remember 1)', set: { S: 0 }, expect: { Q: 1, Qn: 0 } }
+      ],
+      stars: { 3: 2, 2: 3 } }),
+    ch({ id: 'sr-latch-nand', kind: 'sequential', title: 'Memory from NAND gates', emoji: '🔁', level: 3,
+      story: 'This memory works upside down: its buttons are "active low", so an input does its job when it is OFF. Both inputs sit at 1 when nobody is touching them.',
+      goal: 'Using only NAND gates, build an active-low SR latch. Turning Sn off sets Q to 1, turning Rn off resets Q to 0, and with both on Q remembers. Qn is the opposite of Q.',
+      hint: 'It is the NOR latch again, with NAND gates. Gate 1 takes Sn and the output of gate 2, and it drives Q. Gate 2 takes Rn and the output of gate 1, and it drives Qn.',
+      inputs: ['Sn', 'Rn'], outputs: ['Q', 'Qn'],
+      allowed: ['nand'],
+      steps: [
+        { label: 'Idle: both inputs on', set: { Sn: 1, Rn: 1 }, differ: ['Q', 'Qn'] },
+        { label: 'Set (Sn off)', set: { Sn: 0 }, expect: { Q: 1, Qn: 0 } },
+        { label: 'Hold (remember 1)', set: { Sn: 1 }, expect: { Q: 1, Qn: 0 } },
+        { label: 'Reset (Rn off)', set: { Rn: 0 }, expect: { Q: 0, Qn: 1 } },
+        { label: 'Hold (remember 0)', set: { Rn: 1 }, expect: { Q: 0, Qn: 1 } },
+        { label: 'Set again', set: { Sn: 0 }, expect: { Q: 1, Qn: 0 } },
+        { label: 'Hold (remember 1)', set: { Sn: 1 }, expect: { Q: 1, Qn: 0 } }
+      ],
+      stars: { 3: 2, 2: 3 } }),
+    ch({ id: 'gated-d-latch', kind: 'sequential', title: 'Gated D latch', emoji: '🚪', level: 3,
+      story: 'A latch with a door: while the door (EN) is open, Q copies the data D. Close the door and Q keeps the last value, whatever D does next.',
+      goal: 'Make Q follow D while EN is on, and hold its value while EN is off.',
+      hint: 'Start from an SR latch. Let EN and D make "set", and EN and NOT D make "reset". With NAND gates: NAND(D, EN) is an active-low set, and NAND(that, EN) is an active-low reset.',
+      inputs: ['D', 'EN'], outputs: ['Q'],
+      allowed: ['nand', 'not', 'and', 'or', 'nor'],
+      steps: [
+        { label: 'Open the door, D = 0', set: { EN: 1 }, expect: { Q: 0 } },
+        { label: 'D = 1: Q follows', set: { D: 1 }, expect: { Q: 1 } },
+        { label: 'D = 0: Q follows', set: { D: 0 }, expect: { Q: 0 } },
+        { label: 'D = 1: Q follows', set: { D: 1 }, expect: { Q: 1 } },
+        { label: 'Close the door', set: { EN: 0 }, expect: { Q: 1 } },
+        { label: 'D = 0: Q holds', set: { D: 0 }, expect: { Q: 1 } },
+        { label: 'Open the door', set: { EN: 1 }, expect: { Q: 0 } },
+        { label: 'Close the door', set: { EN: 0 }, expect: { Q: 0 } },
+        { label: 'D = 1: Q holds', set: { D: 1 }, expect: { Q: 0 } }
+      ],
+      stars: { 3: 4, 2: 5 } }),
+    ch({ id: 'jk-flip-flop', kind: 'sequential', title: 'JK flip-flop', emoji: '🎛️', level: 3,
+      story: 'The boss level! A JK flip-flop only changes on a clock pulse. J sets, K resets, and both together make it flip. A master latch listens while CLK is on, then a slave latch copies it when CLK goes off.',
+      goal: 'Using only NAND and NOT gates, build a master-slave JK flip-flop. Each clock pulse (CLK on, then off) changes Q at most once: J=1 sets Q, K=1 resets Q, J=K=1 flips Q, and J=K=0 keeps it. Q must not change while CLK stays still.',
+      hint: 'Master: two 3-input NANDs (J, CLK, Qn) and (K, CLK, Q) feed a NAND latch. Slave: a NOT makes "CLK off", two NANDs pass the master\'s outputs only then, into a second NAND latch that drives Q and Qn.',
+      inputs: ['J', 'K', 'CLK'], outputs: ['Q', 'Qn'],
+      allowed: ['nand', 'not'],
+      steps: [
+        { label: 'Power on (Q and Qn opposite)', set: {}, differ: ['Q', 'Qn'] },
+        { label: 'J = 1 (get ready to set)', set: { J: 1 }, differ: ['Q', 'Qn'] },
+        { label: 'Clock ↑', set: { CLK: 1 }, differ: ['Q', 'Qn'] },
+        { label: 'Clock ↓: set', set: { CLK: 0 }, expect: { Q: 1, Qn: 0 } },
+        { label: 'J = 0 (hold)', set: { J: 0 }, expect: { Q: 1, Qn: 0 } },
+        { label: 'Clock ↑', set: { CLK: 1 }, differ: ['Q', 'Qn'] },
+        { label: 'Clock ↓: hold', set: { CLK: 0 }, expect: { Q: 1, Qn: 0 } },
+        { label: 'K = 1 (get ready to reset)', set: { K: 1 }, expect: { Q: 1, Qn: 0 } },
+        { label: 'Clock ↑', set: { CLK: 1 }, differ: ['Q', 'Qn'] },
+        { label: 'Clock ↓: reset', set: { CLK: 0 }, expect: { Q: 0, Qn: 1 } },
+        { label: 'J = 1, K = 1 (get ready to flip)', set: { J: 1 }, expect: { Q: 0, Qn: 1 } },
+        { label: 'Clock ↑', set: { CLK: 1 }, differ: ['Q', 'Qn'] },
+        { label: 'Clock ↓: flip', set: { CLK: 0 }, expect: { Q: 1, Qn: 0 } },
+        { label: 'Clock ↑', set: { CLK: 1 }, differ: ['Q', 'Qn'] },
+        { label: 'Clock ↓: flip back', set: { CLK: 0 }, expect: { Q: 0, Qn: 1 } }
+      ],
+      stars: { 3: 9, 2: 11 } })
   ];
 
   var LogicChallenges = { list: list, check: check, truthTable: truthTable, countGates: countGates };

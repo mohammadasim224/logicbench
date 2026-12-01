@@ -1,7 +1,7 @@
 {
   "name": "logicbench",
   "productName": "LogicBench",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "LogicBench - a digital logic circuit playground for students",
   "main": "main.js",
   "author": "LogicBench",

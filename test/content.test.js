@@ -184,6 +184,44 @@ test('blinky alternates', () => {
   }
 });
 
+test('gated D latch example: wakes at Q = 0, follows D while EN on, holds while EN off', () => {
+  const h = load('gated-d-latch');
+  h.settle();
+  assert.strictEqual(h.bulb('Q'), 0); assert.strictEqual(h.bulb('Q̅'), 1);
+  const seq = [[{ D: 1 }, 0], [{ EN: 1 }, 1], [{ D: 0 }, 0], [{ D: 1 }, 1], [{ EN: 0 }, 1], [{ D: 0 }, 1], [{ EN: 1 }, 0], [{ EN: 0 }, 0], [{ D: 1 }, 0]];
+  for (const [set, want] of seq) {
+    for (const k of Object.keys(set)) h.set(k, set[k]);
+    h.settle();
+    assert.strictEqual(h.bulb('Q'), want, JSON.stringify(set)); assert.strictEqual(h.bulb('Q̅'), 1 - want, JSON.stringify(set));
+  }
+});
+
+test('JK master-slave example: wakes at Q = 0; hold, set, reset, toggle once per pulse', () => {
+  const h = load('jk-master-slave');
+  h.settle();
+  assert.strictEqual(h.bulb('Q'), 0); assert.strictEqual(h.bulb('Q̅'), 1);
+  const pulse = () => {
+    const before = h.bulb('Q');
+    h.set('CLK', 1); h.settle();
+    assert.strictEqual(h.bulb('Q'), before, 'Q must not change while CLK rises / is high');
+    h.set('CLK', 0); h.settle();
+    assert.strictEqual(h.bulb('Q̅'), 1 - h.bulb('Q'));
+    return h.bulb('Q');
+  };
+  assert.strictEqual(pulse(), 0, 'hold');
+  h.set('J', 1); assert.strictEqual(pulse(), 1, 'set');
+  h.set('J', 0); h.set('K', 1); assert.strictEqual(pulse(), 0, 'reset');
+  h.set('J', 1); assert.strictEqual(pulse(), 1, 'toggle');
+  assert.strictEqual(pulse(), 0, 'toggle back');
+  h.set('J', 0); h.set('K', 0); assert.strictEqual(pulse(), 0, 'hold');
+});
+
+test('memory latch example is a plain two-NOR latch (no power-on pulse parts)', () => {
+  const ex = LogicExamples.find(e => e.id === 'memory-latch');
+  const types = ex.circuit.components.map(c => c.type).filter(t => t !== 'label').sort();
+  assert.deepStrictEqual(types, ['bulb', 'bulb', 'button', 'button', 'nor', 'nor']);
+});
+
 // ---------- challenges ----------
 const CH = LogicChallenges;
 // Solution builder on top of a clone of the starter.
@@ -257,8 +295,44 @@ const SOLUTIONS = {
     S.wire(A, 0, x1, 0); S.wire(B, 0, x1, 1); S.wire(A, 0, a1, 0); S.wire(B, 0, a1, 1);
     S.wire(x1, 0, x2, 0); S.wire(C, 0, x2, 1); S.wire(x1, 0, a2, 0); S.wire(C, 0, a2, 1);
     S.wire(a1, 0, o, 0); S.wire(a2, 0, o, 1); S.wire(x2, 0, S.out('Sum'), 0); S.wire(o, 0, S.out('Cout'), 0);
+  },
+  // ---------- sequential ----------
+  'sr-latch-nor': S => {
+    const q = S.gate('nor', 300, 80), qn = S.gate('nor', 300, 160);
+    S.wire(S.inp('R'), 0, q, 0); S.wire(qn, 0, q, 1);
+    S.wire(S.inp('S'), 0, qn, 0); S.wire(q, 0, qn, 1);
+    S.wire(q, 0, S.out('Q'), 0); S.wire(qn, 0, S.out('Qn'), 0);
+  },
+  'sr-latch-nand': S => {
+    const q = S.gate('nand', 300, 80), qn = S.gate('nand', 300, 160);
+    S.wire(S.inp('Sn'), 0, q, 0); S.wire(qn, 0, q, 1);
+    S.wire(S.inp('Rn'), 0, qn, 0); S.wire(q, 0, qn, 1);
+    S.wire(q, 0, S.out('Q'), 0); S.wire(qn, 0, S.out('Qn'), 0);
+  },
+  'gated-d-latch': S => {
+    const D = S.inp('D'), EN = S.inp('EN');
+    const sn = S.gate('nand', 200, 80), rn = S.gate('nand', 200, 160), q = S.gate('nand', 360, 80), qn = S.gate('nand', 360, 160);
+    S.wire(D, 0, sn, 0); S.wire(EN, 0, sn, 1); S.wire(sn, 0, rn, 0); S.wire(EN, 0, rn, 1);
+    S.wire(sn, 0, q, 0); S.wire(qn, 0, q, 1); S.wire(rn, 0, qn, 0); S.wire(q, 0, qn, 1);
+    S.wire(q, 0, S.out('Q'), 0);
+  },
+  'jk-flip-flop': S => {
+    const J = S.inp('J'), K = S.inp('K'), CLK = S.inp('CLK');
+    const m1 = S.gate('nand', 160, 60, { inputs: 3 }), m2 = S.gate('nand', 160, 220, { inputs: 3 });
+    const mq = S.gate('nand', 260, 60), mqn = S.gate('nand', 260, 220), inv = S.gate('not', 260, 140);
+    const s1 = S.gate('nand', 360, 60), s2 = S.gate('nand', 360, 220), q = S.gate('nand', 460, 60), qn = S.gate('nand', 460, 220);
+    S.wire(J, 0, m1, 0); S.wire(CLK, 0, m1, 1); S.wire(qn, 0, m1, 2);
+    S.wire(K, 0, m2, 0); S.wire(CLK, 0, m2, 1); S.wire(q, 0, m2, 2);
+    S.wire(m1, 0, mq, 0); S.wire(mqn, 0, mq, 1); S.wire(m2, 0, mqn, 0); S.wire(mq, 0, mqn, 1);
+    S.wire(CLK, 0, inv, 0);
+    S.wire(mq, 0, s1, 0); S.wire(inv, 0, s1, 1); S.wire(mqn, 0, s2, 0); S.wire(inv, 0, s2, 1);
+    S.wire(s1, 0, q, 0); S.wire(qn, 0, q, 1); S.wire(s2, 0, qn, 0); S.wire(q, 0, qn, 1);
+    S.wire(q, 0, S.out('Q'), 0); S.wire(qn, 0, S.out('Qn'), 0);
   }
 };
+const SEQ_IDS = ['sr-latch-nor', 'sr-latch-nand', 'gated-d-latch', 'jk-flip-flop'];
+const COMB_IDS = ['copy-cat', 'opposite-day', 'two-keys', 'either-door', 'hallway-light', 'nand-builder', 'alarm',
+  'majority-vote', 'not-from-nand', 'xor-from-nand', 'half-adder', 'multiplexer', 'equality', 'full-adder'];
 
 test('challenges: list shape and progression', () => {
   assert.ok(CH.list.length >= 12);
@@ -269,13 +343,27 @@ test('challenges: list shape and progression', () => {
     assert.ok([1, 2, 3].includes(c.level));
     assert.ok(Array.isArray(c.inputs) && c.inputs.length >= 1 && c.inputs.length <= 6);
     assert.ok(Array.isArray(c.outputs) && c.outputs.length >= 1);
-    assert.strictEqual(typeof c.expected, 'function');
+    if (c.kind === 'sequential') {
+      assert.ok(Array.isArray(c.steps) && c.steps.length >= 3, c.id + ' steps');
+      for (const st of c.steps) {
+        assert.ok(typeof st.label === 'string' && st.label, c.id + ' step label');
+        for (const k of Object.keys(st.set || {})) assert.ok(c.inputs.includes(k), c.id + ': set names unknown input ' + k);
+        for (const k of Object.keys(st.expect || {})) assert.ok(c.outputs.includes(k), c.id + ': expect names unknown output ' + k);
+        for (const k of st.differ || []) assert.ok(c.outputs.includes(k), c.id + ': differ names unknown output ' + k);
+        assert.ok(st.expect || st.differ, c.id + ': every step checks something');
+      }
+    } else {
+      assert.strictEqual(typeof c.expected, 'function');
+    }
     assert.ok(c.stars[3] <= c.stars[2]);
     assert.ok(SOLUTIONS[c.id], 'test has no reference solution for ' + c.id);
   }
   const lv = CH.list.map(c => c.level);
   assert.deepStrictEqual(lv, lv.slice().sort());
-  assert.strictEqual(CH.list[CH.list.length - 1].id, 'full-adder');
+  // combinational challenges keep their ids and order; the memory ones are appended
+  assert.deepStrictEqual(CH.list.filter(c => c.kind !== 'sequential').map(c => c.id), COMB_IDS);
+  assert.deepStrictEqual(CH.list.map(c => c.id), COMB_IDS.concat(SEQ_IDS));
+  for (const id of SEQ_IDS) assert.strictEqual(CH.list.find(c => c.id === id).kind, 'sequential');
 });
 
 for (const c of CH.list) {
@@ -302,7 +390,7 @@ for (const c of CH.list) {
     SOLUTIONS[c.id](S);
     const r = CH.check(c, S.circuit, LogicDefs, LogicSim);
     assert.deepStrictEqual(r.missing, []); assert.deepStrictEqual(r.disallowed, []);
-    assert.strictEqual(r.rows.length, 1 << c.inputs.length);
+    assert.strictEqual(r.rows.length, c.kind === 'sequential' ? c.steps.length : 1 << c.inputs.length);
     assert.ok(r.rows.every(x => x.ok), JSON.stringify(r.rows.filter(x => !x.ok)));
     assert.strictEqual(r.pass, true);
     assert.ok(r.stars >= 1);
@@ -369,6 +457,95 @@ test('check: does not mutate the caller\'s circuit', () => {
   const before = JSON.stringify(S.circuit);
   CH.check(c, S.circuit, LogicDefs, LogicSim);
   assert.strictEqual(JSON.stringify(S.circuit), before);
+});
+
+test('sequential check: row shape, state carries over, inputs keep previous values', () => {
+  const c = CH.list.find(x => x.id === 'sr-latch-nor');
+  const S = solver(c); SOLUTIONS['sr-latch-nor'](S);
+  const r = CH.check(c, S.circuit, LogicDefs, LogicSim);
+  assert.strictEqual(r.pass, true); assert.strictEqual(r.gateCount, 2); assert.strictEqual(r.stars, 3);
+  r.rows.forEach((row, i) => {
+    assert.deepStrictEqual(Object.keys(row).sort(), ['expected', 'got', 'inputs', 'label', 'ok', 'step']);
+    assert.strictEqual(row.step, i + 1);
+    assert.strictEqual(row.label, c.steps[i].label);
+    assert.deepStrictEqual(Object.keys(row.inputs).sort(), ['R', 'S']);
+    assert.deepStrictEqual(Object.keys(row.got).sort(), ['Q', 'Qn']);
+    assert.deepStrictEqual(row.expected, c.steps[i].expect || {});
+  });
+  assert.deepStrictEqual(r.rows[1].inputs, { S: 1, R: 0 });
+  assert.deepStrictEqual(r.rows[2].inputs, { S: 0, R: 0 }, 'Hold: R kept at 0, S released');
+  assert.deepStrictEqual(r.rows[2].got, { Q: 1, Qn: 0 }, 'memory carried over from the Set step');
+  assert.deepStrictEqual(r.rows[3].inputs, { S: 0, R: 1 });
+
+  const n = CH.list.find(x => x.id === 'sr-latch-nand');
+  const N = solver(n); SOLUTIONS['sr-latch-nand'](N);
+  const rn = CH.check(n, N.circuit, LogicDefs, LogicSim);
+  assert.deepStrictEqual(rn.rows[0].inputs, { Sn: 1, Rn: 1 });
+  assert.deepStrictEqual(rn.rows[1].inputs, { Sn: 0, Rn: 1 });
+});
+
+test('sequential check: deterministic and does not mutate the caller\'s circuit', () => {
+  const c = CH.list.find(x => x.id === 'jk-flip-flop');
+  const S = solver(c); SOLUTIONS['jk-flip-flop'](S);
+  const before = JSON.stringify(S.circuit);
+  const a = CH.check(c, S.circuit, LogicDefs, LogicSim), b = CH.check(c, S.circuit, LogicDefs, LogicSim);
+  assert.deepStrictEqual(a, b);
+  assert.strictEqual(JSON.stringify(S.circuit), before);
+});
+
+test('sequential check: wrong circuits fail', () => {
+  // NOR latch with the bulbs swapped
+  const c = CH.list.find(x => x.id === 'sr-latch-nor');
+  const S = solver(c); SOLUTIONS['sr-latch-nor'](S);
+  for (const w of S.circuit.wires) {
+    if (w.to.c === S.out('Q')) w.to.c = S.out('Qn'); else if (w.to.c === S.out('Qn')) w.to.c = S.out('Q');
+  }
+  const r = CH.check(c, S.circuit, LogicDefs, LogicSim);
+  assert.strictEqual(r.pass, false); assert.ok(r.rows.some(x => !x.ok));
+
+  // D latch that ignores EN (Q wired straight from D)
+  const d = CH.list.find(x => x.id === 'gated-d-latch');
+  const D = solver(d); D.wire(D.inp('D'), 0, D.out('Q'), 0);
+  const rd = CH.check(d, D.circuit, LogicDefs, LogicSim);
+  assert.strictEqual(rd.pass, false);
+  assert.deepStrictEqual(rd.rows.filter(x => !x.ok).map(x => x.label), ['D = 0: Q holds', 'D = 1: Q holds']);
+});
+
+test('sequential check: level-triggered JK (race-around) fails the JK challenge without hanging', () => {
+  const c = CH.list.find(x => x.id === 'jk-flip-flop');
+  const S = solver(c);
+  const J = S.inp('J'), K = S.inp('K'), CLK = S.inp('CLK');
+  const n1 = S.gate('nand', 200, 60, { inputs: 3 }), n2 = S.gate('nand', 200, 220, { inputs: 3 });
+  const q = S.gate('nand', 360, 60), qn = S.gate('nand', 360, 220);
+  S.wire(J, 0, n1, 0); S.wire(CLK, 0, n1, 1); S.wire(qn, 0, n1, 2);
+  S.wire(K, 0, n2, 0); S.wire(CLK, 0, n2, 1); S.wire(q, 0, n2, 2);
+  S.wire(n1, 0, q, 0); S.wire(qn, 0, q, 1); S.wire(n2, 0, qn, 0); S.wire(q, 0, qn, 1);
+  S.wire(q, 0, S.out('Q'), 0); S.wire(qn, 0, S.out('Qn'), 0);
+  const t0 = Date.now();
+  const r = CH.check(c, S.circuit, LogicDefs, LogicSim);
+  assert.ok(Date.now() - t0 < 3000);
+  assert.strictEqual(r.pass, false);
+  assert.ok(r.rows.some(x => !x.ok));
+});
+
+test('from-gates memory challenges reject the built-in flip-flops', () => {
+  const cases = [
+    ['sr-latch-nor', 'srlatch', S => { const f = S.gate('srlatch', 300, 100); S.wire(S.inp('S'), 0, f, 0); S.wire(S.inp('R'), 0, f, 1); S.wire(f, 0, S.out('Q'), 0); S.wire(f, 1, S.out('Qn'), 0); }],
+    ['sr-latch-nand', 'srlatch', S => { const f = S.gate('srlatch', 300, 100); S.wire(f, 0, S.out('Q'), 0); S.wire(f, 1, S.out('Qn'), 0); }],
+    ['gated-d-latch', 'dff', S => { const f = S.gate('dff', 300, 100); S.wire(S.inp('D'), 0, f, 0); S.wire(S.inp('EN'), 0, f, 1); S.wire(f, 0, S.out('Q'), 0); }],
+    ['jk-flip-flop', 'jkff', S => { const f = S.gate('jkff', 300, 100); S.wire(S.inp('J'), 0, f, 0); S.wire(S.inp('CLK'), 0, f, 1); S.wire(S.inp('K'), 0, f, 2); S.wire(f, 0, S.out('Q'), 0); S.wire(f, 1, S.out('Qn'), 0); }]
+  ];
+  for (const [id, type, build] of cases) {
+    const c = CH.list.find(x => x.id === id);
+    const S = solver(c); build(S);
+    const r = CH.check(c, S.circuit, LogicDefs, LogicSim);
+    assert.deepStrictEqual(r.disallowed, [type], id);
+    assert.strictEqual(r.pass, false, id); assert.strictEqual(r.stars, 0, id);
+  }
+  // the built-in SR latch does the right thing logically: only the rule stops it
+  const c = CH.list.find(x => x.id === 'sr-latch-nor');
+  const S = solver(c); cases[0][2](S);
+  assert.ok(CH.check(c, S.circuit, LogicDefs, LogicSim).rows.every(x => x.ok));
 });
 
 test('countGates: gates and flip-flops only', () => {

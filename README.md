@@ -6,14 +6,14 @@ A digital-logic playground for students: drag gates onto a canvas, wire them up,
 
 | | |
 |---|---|
-| **Installer** (recommended) | [LogicBench-Setup-1.1.0.exe](https://github.com/mohammadasim224/logicbench/releases/latest/download/LogicBench-Setup-1.1.0.exe) |
-| **Portable**, no install needed | [LogicBench-1.1.0-portable.exe](https://github.com/mohammadasim224/logicbench/releases/latest/download/LogicBench-1.1.0-portable.exe) |
-| **Mac** (Apple Silicon + Intel) | [LogicBench-1.1.0-mac.dmg](https://github.com/mohammadasim224/logicbench/releases/latest/download/LogicBench-1.1.0-mac.dmg) |
+| **Windows installer** (recommended) | [LogicBench-Setup.exe](https://github.com/mohammadasim224/logicbench/releases/latest/download/LogicBench-Setup.exe) |
+| **Windows portable**, no install needed | [LogicBench-portable.exe](https://github.com/mohammadasim224/logicbench/releases/latest/download/LogicBench-portable.exe) |
+| **Mac** (Apple Silicon + Intel) | [LogicBench-mac.dmg](https://github.com/mohammadasim224/logicbench/releases/latest/download/LogicBench-mac.dmg) |
 
-All releases: https://github.com/mohammadasim224/logicbench/releases
+These links always point to the newest version. All releases: https://github.com/mohammadasim224/logicbench/releases
 
-> The app is not code-signed, so Windows SmartScreen may show "Windows protected your PC". Click **More info → Run anyway**.
-> On a Mac, open the .dmg and drag LogicBench into Applications. The first time, right-click the app and choose **Open** (or go to System Settings → Privacy & Security → **Open Anyway**).
+> **Windows:** the app isn't code-signed, so SmartScreen may show "Windows protected your PC". Click **More info → Run anyway**.
+> **Mac:** open the .dmg and drag LogicBench into Applications. The first time you open it, right-click the app and choose **Open**, or go to System Settings → Privacy & Security → **Open Anyway**.
 
 ## Development
 
