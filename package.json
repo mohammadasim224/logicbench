@@ -1,0 +1,61 @@
+{
+  "name": "logicbench",
+  "productName": "LogicBench",
+  "version": "1.1.0",
+  "description": "LogicBench - a digital logic circuit playground for students",
+  "main": "main.js",
+  "author": "LogicBench",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/sim.test.js && node test/content.test.js",
+    "dist:win": "electron-builder --win --x64"
+  },
+  "build": {
+    "appId": "com.logicbench.app",
+    "productName": "LogicBench",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "build/icon.*"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "fileAssociations": [
+      {
+        "ext": "lgc",
+        "name": "LogicBench Circuit",
+        "role": "Editor"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-portable.exe"
+    },
+    "toolsets": {
+      "nsis": "1.2.1"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mohammadasim224/logicbench.git"
+  },
+  "homepage": "https://github.com/mohammadasim224/logicbench"
+}

@@ -1,0 +1,66 @@
+# LogicBench
+
+A digital-logic playground for students: drag gates onto a canvas, wire them up, flip switches and watch the signals flow. It includes example circuits, 14 star-rated challenges, automatic truth tables, and light, dark and auto themes.
+
+## Download (Windows)
+
+| | |
+|---|---|
+| **Installer** (recommended) | [LogicBench-Setup-1.1.0.exe](https://github.com/mohammadasim224/logicbench/releases/latest/download/LogicBench-Setup-1.1.0.exe) |
+| **Portable**, no install needed | [LogicBench-1.1.0-portable.exe](https://github.com/mohammadasim224/logicbench/releases/latest/download/LogicBench-1.1.0-portable.exe) |
+
+All releases: https://github.com/mohammadasim224/logicbench/releases
+
+> The app is not code-signed, so Windows SmartScreen may show "Windows protected your PC". Click **More info → Run anyway**.
+
+## Development
+
+A desktop logic-circuit simulator built with Electron.
+
+## Run
+
+```
+npm install
+npm start
+```
+
+Run the simulation tests with `npm test`.
+
+## Build for Windows
+
+```
+npm run dist:win
+```
+
+This produces, in `dist/`:
+
+- `LogicBench Setup 1.0.0.exe` — installer (choose install folder, Start-menu shortcut, `.lgc` file association)
+- `LogicBench-1.0.0-portable.exe` — single-file portable app, no install needed
+
+It builds on Windows, macOS (including Apple Silicon — the config pins electron-builder's NSIS 3.12 toolset) or Linux. The exe is unsigned, so Windows SmartScreen will warn on first run (More info → Run anyway).
+
+## File format
+
+Circuits are saved as `.lgc` files, which are plain UTF-8 JSON. `.json` files
+can also be opened. Double-clicking a `.lgc` file on Windows (after install)
+opens it in LogicBench.
+
+## Keyboard shortcuts
+
+| Action | Shortcut |
+| --- | --- |
+| New / Open / Save / Save As | Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+Shift+S |
+| Export as PNG | Ctrl+E |
+| Undo / Redo | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) |
+| Cut / Copy / Paste | Ctrl+X / Ctrl+C / Ctrl+V |
+| Duplicate | Ctrl+D |
+| Delete | Delete |
+| Select All | Ctrl+A |
+| Zoom In / Out / Reset | Ctrl+= / Ctrl+- / Ctrl+0 |
+| Fit to Window | Ctrl+1 |
+| Toggle Grid | Ctrl+G |
+| Pause/Resume Clocks | F5 |
+| Reset Simulation | Shift+F5 |
+| Keyboard Shortcuts help | F1 |
+
+On macOS use Cmd in place of Ctrl.
