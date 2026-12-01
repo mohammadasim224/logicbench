@@ -330,7 +330,7 @@
       if (!p) return false;
       filePath = p === true ? filePath : p;
       setClean();
-      toast('Saved ' + fileName());
+      toast(isElectron ? 'Saved ' + fileName() : '⬇️ Downloaded ' + fileName() + ' — check your Downloads folder');
       return true;
     } catch (e) { toast('Save failed: ' + e.message, true); return false; }
   }
@@ -340,7 +340,7 @@
       if (!p) return false;
       filePath = p === true ? filePath : p;
       setClean();
-      toast('Saved ' + fileName());
+      toast(isElectron ? 'Saved ' + fileName() : '⬇️ Downloaded ' + fileName() + ' — check your Downloads folder');
       return true;
     } catch (e) { toast('Save failed: ' + e.message, true); return false; }
   }
