@@ -10,7 +10,8 @@
   "scripts": {
     "start": "electron .",
     "test": "node test/sim.test.js && node test/content.test.js",
-    "dist:win": "electron-builder --win --x64"
+    "dist:win": "electron-builder --win --x64",
+    "dist:mac": "electron-builder --mac --universal"
   },
   "build": {
     "appId": "com.logicbench.app",
@@ -47,6 +48,20 @@
     },
     "toolsets": {
       "nsis": "1.2.1"
+    },
+    "mac": {
+      "category": "public.app-category.education",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "build/icon.png",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "artifactName": "${productName}-${version}-mac.${ext}"
+    },
+    "dmg": {
+      "title": "${productName} ${version}"
     }
   },
   "devDependencies": {

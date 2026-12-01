@@ -2,16 +2,18 @@
 
 A digital-logic playground for students: drag gates onto a canvas, wire them up, flip switches and watch the signals flow. It includes example circuits, 14 star-rated challenges, automatic truth tables, and light, dark and auto themes.
 
-## Download (Windows)
+## Download
 
 | | |
 |---|---|
 | **Installer** (recommended) | [LogicBench-Setup-1.1.0.exe](https://github.com/mohammadasim224/logicbench/releases/latest/download/LogicBench-Setup-1.1.0.exe) |
 | **Portable**, no install needed | [LogicBench-1.1.0-portable.exe](https://github.com/mohammadasim224/logicbench/releases/latest/download/LogicBench-1.1.0-portable.exe) |
+| **Mac** (Apple Silicon + Intel) | [LogicBench-1.1.0-mac.dmg](https://github.com/mohammadasim224/logicbench/releases/latest/download/LogicBench-1.1.0-mac.dmg) |
 
 All releases: https://github.com/mohammadasim224/logicbench/releases
 
 > The app is not code-signed, so Windows SmartScreen may show "Windows protected your PC". Click **More info → Run anyway**.
+> On a Mac, open the .dmg and drag LogicBench into Applications. The first time, right-click the app and choose **Open** (or go to System Settings → Privacy & Security → **Open Anyway**).
 
 ## Development
 
