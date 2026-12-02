@@ -35,6 +35,7 @@
         <button data-cmd="resetSim" title="Reset simulation (Shift+F5)" class="icon-only">⟲</button>
       </div>
       <div class="group learn">
+        <button data-cmd="freeBuild" class="fun fun-free" title="Free Build — a blank canvas with every part unlocked. No challenge, build anything you like."><i class="ic">🧪</i><span>Free Build</span></button>
         <button data-cmd="examples" class="fun fun-a" title="Example circuits"><i class="ic">✨</i><span>Examples</span></button>
         <button data-cmd="challenges" class="fun fun-b" title="Challenges"><i class="ic">🏆</i><span>Challenges</span></button>
         <button data-cmd="truthTable" class="fun fun-c" title="Truth table of this circuit (Ctrl+K)"><i class="ic">▦</i><span>Truth Table</span></button>
@@ -63,8 +64,8 @@
       <div id="empty-hint">
         <div class="hint-card">
           <div class="hint-emoji">⚡</div>
-          <h2>Build your first circuit!</h2>
-          <p>Drag a <b>Switch</b>, a <b>Gate</b> and a <b>Light Bulb</b> from the left.<br>Then drag from pin to pin to connect wires.</p>
+          <h2>Build anything you like!</h2>
+          <p>Every part is unlocked — no challenge needed.<br>Drag a <b>Switch</b>, a <b>Gate</b> and a <b>Light Bulb</b> from the left,<br>then drag from pin to pin to connect wires.</p>
           <div class="hint-actions">
             <button data-cmd="examples" class="fun fun-a">✨ Try an example</button>
             <button data-cmd="challenges" class="fun fun-b">🏆 Take a challenge</button>
@@ -97,13 +98,16 @@
       <p>Build digital circuits, flip switches and watch the electricity flow.</p>
     </div>
     <div class="welcome-cards">
-      <button class="wcard" data-cmd="new" data-close="1"><span class="wemoji">🧪</span><b>Blank Canvas</b><small>Start building from scratch</small></button>
+      <button class="wcard wcard-main" data-cmd="freeBuild" data-close="1"><span class="wemoji">🧪</span><b>Free Build</b><small>Build anything you like, all parts unlocked</small></button>
       <button class="wcard" data-cmd="examples" data-close="1"><span class="wemoji">✨</span><b>Examples</b><small>Explore ready-made circuits</small></button>
       <button class="wcard" data-cmd="challenges" data-close="1"><span class="wemoji">🏆</span><b>Challenges</b><small>Solve puzzles, earn stars</small></button>
       <button class="wcard" data-cmd="open" data-close="1"><span class="wemoji">📂</span><b>Open File</b><small>Continue a saved circuit</small></button>
     </div>
     <div class="welcome-foot">
-      <span id="welcomeProgress"></span>
+      <div class="welcome-left">
+        <span id="welcomeProgress"></span>
+        <label class="check"><input type="checkbox" id="skipWelcome"> Skip this screen and go straight to Free Build</label>
+      </div>
       <div class="seg" id="welcomeThemeSeg" role="radiogroup" aria-label="Theme">
         <button data-theme-mode="light" role="radio">☀️<span>Light</span></button>
         <button data-theme-mode="dark" role="radio">🌙<span>Dark</span></button>
@@ -123,7 +127,7 @@
   <!-- Challenges list -->
   <dialog id="challengesDialog" class="big">
     <div class="dlg-head"><h2>🏆 Challenges</h2><form method="dialog"><button class="ghost icon-only">✕</button></form></div>
-    <p class="muted">Each challenge gives you the switches and bulbs. Wire up gates so the bulbs behave exactly as described. Fewer gates earn more stars!</p>
+    <p class="muted">Each challenge gives you the switches and bulbs. Wire up gates so the bulbs behave exactly as described. Fewer gates earn more stars! Challenges are optional — click <b>🧪 Free Build</b> any time to build whatever you want.</p>
     <div id="challengeProgress" class="progress"><div></div></div>
     <div id="challengesGrid" class="card-grid"></div>
   </dialog>

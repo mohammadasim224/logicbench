@@ -73,6 +73,7 @@ button.fun { color: #fff; border: none; font-weight: 600; box-shadow: 0 4px 14px
 button.fun-a { background: var(--grad-a); }
 button.fun-b { background: var(--grad-b); }
 button.fun-c { background: var(--grad-c); }
+button.fun-free { background: linear-gradient(135deg, #22c55e, #14b8a6); }
 button.fun:hover { filter: brightness(1.1); box-shadow: 0 6px 20px rgba(124, 92, 255, .35); }
 button.ghost { background: transparent; }
 button.primary { background: var(--grad-a); color: #fff; border: none; font-weight: 600; }
@@ -102,7 +103,7 @@ button { white-space: nowrap; }
 .pal-item:hover { border-color: var(--cat, var(--accent)); transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0, 0, 0, .25), 0 0 0 1px var(--cat, var(--accent)); }
 .pal-item canvas { width: 78px; height: 50px; background: var(--canvas); border-radius: 7px; pointer-events: none; }
 .pal-item span { font-size: 11px; font-weight: 600; text-align: center; }
-.pal-item.disabled { opacity: .3; pointer-events: none; }
+.pal-item.disabled { opacity: .3; cursor: not-allowed; }
 
 /* ---------- stage ---------- */
 #stage { grid-area: stage; position: relative; overflow: hidden; background: var(--canvas); }
@@ -197,6 +198,11 @@ table.keys td:first-child { color: var(--accent-2); white-space: nowrap; font-fa
 .wcard .wemoji { font-size: 28px; margin-bottom: 4px; }
 .wcard b { font-size: 14px; }
 .wcard small { color: var(--muted); }
+.wcard-main { border-color: #22c55e; }
+.wcard small { white-space: normal; }
+.welcome-left { display: flex; flex-direction: column; gap: 6px; }
+.welcome-foot label.check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+#challengeBar #cbFree { white-space: nowrap; }
 .welcome-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; color: var(--muted); }
 .welcome-foot form { margin: 0; }
 
