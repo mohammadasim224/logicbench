@@ -551,7 +551,8 @@ const TYPES = Object.keys(LogicDefs.DEFS);
 
 test('categories cover every type exactly once', () => {
   const listed = [].concat(...LogicDefs.CATEGORIES.map(c => c.types)).sort();
-  assert.deepStrictEqual(listed, TYPES.slice().sort());
+  // 'ic' (custom chips) has its own "My Chips" palette section, one entry per saved chip
+  assert.deepStrictEqual(listed, TYPES.filter(t => t !== 'ic').sort());
   assert.deepStrictEqual(LogicDefs.CATEGORIES.map(c => c.name), ['Inputs', 'Outputs', 'Gates', 'Flip-Flops', 'Other']);
 });
 

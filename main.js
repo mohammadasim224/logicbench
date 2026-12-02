@@ -74,6 +74,7 @@ function buildMenu() {
       item('Save', 'save', 'CmdOrCtrl+S'),
       item('Save As…', 'saveAs', 'CmdOrCtrl+Shift+S'),
       item('Export as PNG…', 'exportPng', 'CmdOrCtrl+E'),
+      item('Make Chip from Circuit…', 'makeChip', 'CmdOrCtrl+Shift+K'),
       { type: 'separator' },
       ...(isMac ? [] : [{ label: 'Exit', role: 'quit' }]),
     ].filter((i, idx, arr) => !(i.type === 'separator' && idx === arr.length - 1)),

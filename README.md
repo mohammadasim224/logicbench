@@ -4,6 +4,12 @@ A digital-logic playground for students: drag gates onto a canvas, wire them up,
 
 **Free Build:** click **🧪 Free Build** for a blank canvas with every part unlocked, and build whatever you like. Challenges are optional. If you're in a challenge, **🧪 Build freely** keeps your circuit and unlocks all parts. On the welcome screen you can tick *Skip this screen* to always start in Free Build.
 
+**Make your own chips:** build a circuit, then click **🧩 Make Chip** (or press Ctrl+Shift+K) to turn it into one reusable part. The circuit's switches become the chip's input pins and its light bulbs become the output pins, named after them. Your chips appear under **My Chips** at the bottom of the parts list. Drag in as many copies as you like, and put chips inside other chips: a full adder made from two half adders, for example.
+- Select some parts first to make a chip from just those parts.
+- Right-click a chip and choose **Look inside** to change it. **💾 Save chip** then updates every copy.
+- Chips are remembered on your computer and saved inside your `.lgc` files, so a circuit opened elsewhere brings its chips with it.
+- Chips are locked in challenges that only allow certain gates, and a chip counts as all the gates inside it.
+
 ## Use it — no installing needed
 
 ### ▶️ [Open LogicBench in your browser](https://mohammadasim224.github.io/logicbench/)
