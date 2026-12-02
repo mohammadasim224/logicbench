@@ -1,0 +1,95 @@
+# Builds the Windows and Mac apps on GitHub's own machines and publishes a
+# GitHub release with the fixed file names the README links to
+# (LogicBench-Setup.exe, LogicBench-portable.exe, LogicBench-mac.dmg,
+# LogicBench-mac.zip, SHA256SUMS.txt).
+#
+# Start it by pushing a version tag (git tag v1.3.0 && git push origin v1.3.0),
+# or from the Actions tab: Release -> Run workflow, and type the tag.
+# Release notes come from .github/release-notes/<tag>.md when that file exists.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Version tag to publish, e.g. v1.3.0 (it is created on the chosen branch if it does not exist)'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: windows-latest
+            script: dist:win
+          - os: macos-latest
+            script: dist:mac
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Check the tag matches package.json
+        shell: bash
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          if [ "v$V" != "$TAG" ]; then echo "::error::Tag $TAG does not match package.json version $V"; exit 1; fi
+      - run: npm run ${{ matrix.script }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Collect files under their download names
+        shell: bash
+        run: |
+          V=$(node -p "require('./package.json').version")
+          mkdir out
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp "dist/LogicBench Setup $V.exe" out/LogicBench-Setup.exe
+            cp "dist/LogicBench-$V-portable.exe" out/LogicBench-portable.exe
+          else
+            cp "dist/LogicBench-$V-mac.dmg" out/LogicBench-mac.dmg
+            cp "dist/LogicBench-$V-mac.zip" out/LogicBench-mac.zip
+          fi
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ runner.os }}
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Checksums
+        run: cd out && sha256sum LogicBench-* > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          NOTES=".github/release-notes/$TAG.md"
+          if [ -f "$NOTES" ]; then set -- --notes-file "$NOTES"; else set -- --generate-notes; fi
+          gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "LogicBench ${TAG#v}" "$@"
