@@ -2,6 +2,8 @@
 
 A digital-logic playground for students: drag gates onto a canvas, wire them up, flip switches and watch the signals flow. It includes example circuits, 14 star-rated challenges, automatic truth tables, and light, dark and auto themes.
 
+**Free Build:** click **🧪 Free Build** for a blank canvas with every part unlocked, and build whatever you like. Challenges are optional. If you're in a challenge, **🧪 Build freely** keeps your circuit and unlocks all parts. On the welcome screen you can tick *Skip this screen* to always start in Free Build.
+
 ## Use it — no installing needed
 
 ### ▶️ [Open LogicBench in your browser](https://mohammadasim224.github.io/logicbench/)

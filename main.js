@@ -69,6 +69,7 @@ function buildMenu() {
     label: 'File',
     submenu: [
       item('New', 'new', 'CmdOrCtrl+N'),
+      item('Free Build (blank canvas, all parts)', 'freeBuild'),
       item('Open…', 'open', 'CmdOrCtrl+O'),
       item('Save', 'save', 'CmdOrCtrl+S'),
       item('Save As…', 'saveAs', 'CmdOrCtrl+Shift+S'),
@@ -138,6 +139,7 @@ function buildMenu() {
     label: 'Learn',
     submenu: [
       item('Welcome Screen', 'welcome'),
+      item('Free Build', 'freeBuild'),
       item('Example Circuits…', 'examples', 'CmdOrCtrl+Shift+E'),
       item('Challenges…', 'challenges', 'CmdOrCtrl+Shift+C'),
     ],
