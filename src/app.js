@@ -47,6 +47,7 @@
   const systemDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   let soundOn = prefs.sound !== false;
   let progress = prefs.progress || {}; // challengeId -> best stars
+  let skipWelcome = !!prefs.skipWelcome; // start straight in Free Build
 
   const snap = (v) => Math.round(v / GRID) * GRID;
   const newId = (prefix) => prefix + (idCounter++);
@@ -307,7 +308,7 @@
     return true;
   }
   async function cmdNew() {
-    if (!(await confirmIfDirty())) return;
+    if (!(await confirmIfDirty())) return false;
     circuit = { components: [], wires: [] };
     idCounter = 1;
     reindex(); sim.reset();
@@ -316,6 +317,7 @@
     setChallenge(null);
     view.x = 60; view.y = 60; view.zoom = 1; updateZoomLabel();
     setClean(); refreshProps();
+    return true;
   }
   async function cmdOpen() {
     if (!(await confirmIfDirty())) return;
@@ -952,6 +954,7 @@
           e.dataTransfer.effectAllowed = 'copy';
         });
         item.addEventListener('click', () => {
+          if (locked) { toast(`${d.label} is locked in this challenge — click 🧪 Build freely to unlock every part`); return; }
           const r = canvas.getBoundingClientRect();
           const w = screenToWorld(r.width / 2, r.height / 2);
           addOffset = (addOffset + 1) % 8;
@@ -1214,7 +1217,7 @@
     try { return JSON.parse(localStorage.getItem('logicbench.prefs') || '{}') || {}; } catch (_) { return {}; }
   }
   function savePrefs() {
-    try { localStorage.setItem('logicbench.prefs', JSON.stringify({ theme: themeMode, sound: soundOn, progress })); } catch (_) { /* storage unavailable */ }
+    try { localStorage.setItem('logicbench.prefs', JSON.stringify({ theme: themeMode, sound: soundOn, progress, skipWelcome })); } catch (_) { /* storage unavailable */ }
   }
 
   // ---------- theme ----------
@@ -1368,6 +1371,7 @@
     const n = window.LogicChallenges ? window.LogicChallenges.list.length : 0;
     const done = Object.values(progress).filter((v) => v > 0).length;
     $('welcomeProgress').textContent = n ? `🏆 ${done} of ${n} challenges solved · ⭐ ${totalStars()} stars` : '';
+    $('skipWelcome').checked = skipWelcome;
     openDialog('welcomeDialog');
   }
   function showExamples() {
@@ -1425,11 +1429,24 @@
       <div class="cb-text"><span class="cb-title">${esc(ch.title)}</span><span class="cb-goal" title="${esc(ch.goal)}">${esc(ch.goal)}</span></div>
       <button id="cbHint" title="Show a hint">💡 Hint</button>
       <button id="cbCheck" class="fun fun-c">✔ Check</button>
-      <button id="cbExit" class="ghost icon-only" title="Leave challenge">✕</button>`;
+      <button id="cbFree" class="fun fun-free" title="Leave the challenge and keep building with every part unlocked">🧪 Build freely</button>`;
     $('cbHint').addEventListener('click', () => toast('💡 ' + (ch.hint || 'Think about when the output should be 1.')));
     $('cbCheck').addEventListener('click', checkChallenge);
-    $('cbExit').addEventListener('click', () => { setChallenge(null); refreshProps(true); });
+    $('cbFree').addEventListener('click', leaveChallenge);
     buildPalette();
+  }
+  // Drop the active challenge but keep what is on the canvas, with every part unlocked.
+  function leaveChallenge() {
+    if (!challenge) return;
+    setChallenge(null);
+    refreshProps(true);
+    toast('🧪 Free Build — every part unlocked, build whatever you like');
+  }
+  // A blank canvas with no challenge. From inside a challenge, keep the circuit and just unlock everything.
+  async function freeBuild() {
+    closeDialog('welcomeDialog');
+    if (challenge) return leaveChallenge();
+    if (await cmdNew()) toast('🧪 Free Build — blank canvas, every part unlocked');
   }
   function checkChallenge() {
     if (!challenge) return;
@@ -1691,6 +1708,7 @@
       case 'shortcuts': return openDialog('shortcutsDialog');
       case 'about': return openDialog('aboutDialog');
       case 'welcome': return showWelcome();
+      case 'freeBuild': return freeBuild();
       case 'examples': return showExamples();
       case 'challenges': return showChallenges();
       case 'truthTable': return showTruthTable();
@@ -1798,5 +1816,6 @@
   // test hook for automated checks
   window.__logicbench = { get circuit() { return circuit; }, get challenge() { return challenge; }, sim, view, run, addComponent, loadText, loadData, serialize, checkChallenge, selection: () => selection };
   requestAnimationFrame(frame);
-  setTimeout(() => { if (!circuit.components.length && !filePath) showWelcome(); }, 150);
+  $('skipWelcome').addEventListener('change', (e) => { skipWelcome = e.target.checked; savePrefs(); });
+  setTimeout(() => { if (!circuit.components.length && !filePath && !skipWelcome) showWelcome(); }, 150);
 })();
