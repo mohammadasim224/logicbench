@@ -62,6 +62,7 @@
       for (i = 0; i < n; i++) ins.push({ x: -10, y: h / 2 + (i - (n - 1) / 2) * 20, name: String.fromCharCode(65 + i) });
       return { w: w, h: h, inputs: ins, outputs: [{ x: w + 10, y: h / 2, name: 'Y' }] };
     }
+    if (t === 'ic') return chipLayout(comp);
     switch (t) {
       case 'buffer': return { w: 30, h: 40, inputs: [{ x: -10, y: 20, name: 'A' }], outputs: [{ x: 40, y: 20, name: 'Y' }] };
       case 'not': return { w: 40, h: 40, inputs: [{ x: -10, y: 20, name: 'A' }], outputs: [{ x: 50, y: 20, name: 'Y' }] };
@@ -183,6 +184,136 @@
   def({ type: 'label', description: 'A text note that helps explain your circuit. It does not touch the signals.', label: 'Label', category: 'Other', defaults: { text: 'Label', fontSize: 16 },
     props: [{ key: 'text', label: 'Text', type: 'text' }, numProp('fontSize', 'Font size', 10, 48, 1)],
     eval: function () { return []; } });
+
+  // ---------- custom chips (integrated circuits) ----------
+  // A chip is a saved circuit used as one part. Its switches and push buttons
+  // become input pins and its light bulbs become output pins, each ordered top
+  // to bottom (then left to right) and named after the part's name.
+  // CHIPS maps chip id -> { id, name, color, circuit: { components, wires } }.
+  // A placed chip is { type: 'ic', props: { chip: id } }; every copy runs its
+  // own private simulation of the inner circuit, so copies keep their own memory.
+  var CHIPS = {};
+  var MAX_CHIP_DEPTH = 12;
+  var ioCache = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  var statefulCache = {};
+  var evalDepth = 0;
+  function chipOf(comp) {
+    var id = comp && comp.props ? comp.props.chip : null;
+    return id != null && Object.prototype.hasOwnProperty.call(CHIPS, id) ? CHIPS[id] : null;
+  }
+  function byPos(a, b) { return (a.y - b.y) || (a.x - b.x); }
+  function pinName(c, prefix, i) {
+    var n = c.props && c.props.name != null ? String(c.props.name).trim() : '';
+    return n || prefix + (i + 1);
+  }
+  function chipIO(def) {
+    var io = ioCache && ioCache.get(def);
+    if (io) return io;
+    var comps = (def && def.circuit && def.circuit.components) || [];
+    var ins = comps.filter(function (c) { return c.type === 'switch' || c.type === 'button'; }).sort(byPos);
+    var outs = comps.filter(function (c) { return c.type === 'bulb'; }).sort(byPos);
+    io = {
+      inputs: ins.map(function (c, i) { return { id: c.id, name: pinName(c, 'IN', i) }; }),
+      outputs: outs.map(function (c, i) { return { id: c.id, name: pinName(c, 'OUT', i) }; })
+    };
+    if (ioCache) ioCache.set(def, io);
+    return io;
+  }
+  // Ids of every chip used inside the given circuit, nested chips included.
+  function chipsUsedBy(circuit, out, depth) {
+    out = out || {};
+    var comps = (circuit && circuit.components) || [];
+    for (var i = 0; i < comps.length; i++) {
+      if (comps[i].type !== 'ic') continue;
+      var id = comps[i].props && comps[i].props.chip;
+      if (id == null || out[id]) continue;
+      out[id] = true;
+      if (CHIPS[id] && (depth || 0) < MAX_CHIP_DEPTH) chipsUsedBy(CHIPS[id].circuit, out, (depth || 0) + 1);
+    }
+    return out;
+  }
+  // A chip "remembers" (must be held still while the simulator untangles
+  // feedback, like a flip-flop) when it holds a flip-flop, a feedback loop of
+  // its own, or another chip that remembers. Pure gate logic is not held.
+  function chipStateful(def, depth) {
+    if (!def) return false;
+    if (Object.prototype.hasOwnProperty.call(statefulCache, def.id)) return statefulCache[def.id];
+    if ((depth || 0) > MAX_CHIP_DEPTH) return true;
+    statefulCache[def.id] = true; // provisional: a chip reaching itself counts as memory
+    var comps = (def.circuit && def.circuit.components) || [], wires = (def.circuit && def.circuit.wires) || [];
+    var res = false, i;
+    for (i = 0; i < comps.length && !res; i++) {
+      var c = comps[i], d = DEFS[c.type];
+      if (d && d.category === 'Flip-Flops') res = true;
+      else if (c.type === 'ic') res = chipStateful(chipOf(c), (depth || 0) + 1);
+    }
+    if (!res) { // look for a wire loop (depth-first search, white/grey/black)
+      var next = {}, color = {};
+      for (i = 0; i < comps.length; i++) next[comps[i].id] = [];
+      for (i = 0; i < wires.length; i++) if (next[wires[i].from.c] && next[wires[i].to.c]) next[wires[i].from.c].push(wires[i].to.c);
+      var visit = function (id) {
+        color[id] = 1;
+        var n = next[id];
+        for (var k = 0; k < n.length; k++) {
+          if (color[n[k]] === 1) return true;
+          if (!color[n[k]] && visit(n[k])) return true;
+        }
+        color[id] = 2;
+        return false;
+      };
+      for (i = 0; i < comps.length && !res; i++) if (!color[comps[i].id]) res = visit(comps[i].id);
+    }
+    statefulCache[def.id] = res;
+    return res;
+  }
+  function setChip(def) { CHIPS[def.id] = def; statefulCache = {}; return def; }
+  function removeChip(id) { delete CHIPS[id]; statefulCache = {}; }
+  function getSimLib() {
+    if (root.LogicSim) return root.LogicSim;
+    if (typeof require === 'function') { try { return require('./sim.js'); } catch (e) { return null; } }
+    return null;
+  }
+  function chipLayout(comp) {
+    var def = chipOf(comp);
+    if (!def) return { w: 80, h: 40, inputs: [], outputs: [] };
+    var io = chipIO(def), nI = io.inputs.length, nO = io.outputs.length, m = Math.max(nI, nO, 1), i;
+    var maxI = 0, maxO = 0;
+    for (i = 0; i < nI; i++) maxI = Math.max(maxI, Math.min(8, io.inputs[i].name.length));
+    for (i = 0; i < nO; i++) maxO = Math.max(maxO, Math.min(8, io.outputs[i].name.length));
+    var nameLen = Math.min(20, String(def.name || 'Chip').length);
+    var w = Math.ceil(Math.max(60, nameLen * 7.5 + 24, (maxI + maxO) * 6.5 + 36) / 10) * 10;
+    var h = 20 + 20 * m, ins = [], outs = [];
+    for (i = 0; i < nI; i++) ins.push({ x: -10, y: 30 + (m - nI) * 10 + i * 20, name: io.inputs[i].name });
+    for (i = 0; i < nO; i++) outs.push({ x: w + 10, y: 30 + (m - nO) * 10 + i * 20, name: io.outputs[i].name });
+    return { w: w, h: h, inputs: ins, outputs: outs };
+  }
+  function innerCircuit(def) {
+    var c = JSON.parse(JSON.stringify(def.circuit || { components: [], wires: [] }));
+    c.components = c.components || []; c.wires = c.wires || [];
+    c.components.forEach(function (x) {
+      x.props = x.props || {};
+      if (x.type === 'button') { x.type = 'switch'; x.props.on = false; } // driven from outside like a switch
+    });
+    return c;
+  }
+  def({ type: 'ic', label: 'Chip', category: 'Chips', defaults: { chip: '' }, props: [],
+    description: 'One of your own chips: a circuit you built, packed into a single part. Its switches are the input pins and its bulbs are the output pins.',
+    isStateful: function (comp) { return chipStateful(chipOf(comp)); },
+    eval: function (ins, comp, st, time) {
+      var def = chipOf(comp), i;
+      if (!def) return [];
+      var io = chipIO(def), zeros = io.outputs.map(function () { return 0; });
+      var S = getSimLib();
+      if (!S || evalDepth >= MAX_CHIP_DEPTH) return zeros;
+      if (st.def !== def || !st.inner) {
+        st.def = def; st.inner = innerCircuit(def); st.sim = S.create(LogicDefs); st.byId = {};
+        st.inner.components.forEach(function (x) { st.byId[x.id] = x; });
+      }
+      for (i = 0; i < io.inputs.length; i++) { var sw = st.byId[io.inputs[i].id]; if (sw) sw.props.on = !!ins[i]; }
+      evalDepth++;
+      try { st.sim.time = time || 0; st.sim.settle(st.inner, 100); } finally { evalDepth--; }
+      return io.outputs.map(function (o) { var v = st.sim.ins.get(o.id); return v && v[0] ? 1 : 0; });
+    } });
 
   var CATEGORIES = [
     { name: 'Inputs', types: ['switch', 'button', 'clock', 'high', 'low'] },
@@ -326,6 +457,33 @@
     g.globalAlpha = 0.6;
     text(g, GATE_TEXT[t], tx, h / 2, tx === 9 ? 8 : 9, 'center', famColor(t), 'bold');
     g.restore();
+  }
+
+  function drawChip(g, comp, L, info) {
+    var def = chipOf(comp), color = (def && def.color) || '#a78bfa', i, p, lit = false, nm;
+    for (i = 0; i < L.outputs.length; i++) if (sig(info.outs, i)) lit = true;
+    rr(g, 0, 0, L.w, L.h, 6);
+    g.save();
+    g.lineJoin = 'round'; g.lineWidth = 2.5;
+    g.fillStyle = hexA(color, lit ? 0.32 : 0.16); g.strokeStyle = color;
+    if (lit) glow(g, color, 14);
+    g.fill(); g.stroke();
+    g.restore();
+    // notch, like a real chip
+    g.save(); g.strokeStyle = color; g.lineWidth = 2;
+    g.beginPath(); g.arc(L.w / 2, 0, 5, 0, Math.PI); g.stroke(); g.restore();
+    nm = def ? String(def.name || 'Chip') : 'Missing chip';
+    if (nm.length > 20) nm = nm.substr(0, 19) + '…';
+    text(g, nm, L.w / 2, 13, 11, 'center', def ? color : COLORS.off, 'bold');
+    if (!def) { text(g, '?', L.w / 2, 30, 12, 'center', COLORS.off, 'bold'); return; }
+    for (i = 0; i < L.inputs.length; i++) {
+      p = L.inputs[i]; nm = p.name.length > 8 ? p.name.substr(0, 7) + '…' : p.name;
+      text(g, nm, 6, p.y, 9, 'left', sig(info.ins, i) ? COLORS.on : COLORS.text, 'bold');
+    }
+    for (i = 0; i < L.outputs.length; i++) {
+      p = L.outputs[i]; nm = p.name.length > 8 ? p.name.substr(0, 7) + '…' : p.name;
+      text(g, nm, L.w - 6, p.y, 9, 'right', sig(info.outs, i) ? COLORS.on : COLORS.text, 'bold');
+    }
   }
 
   function drawFF(g, comp, L, info) {
@@ -514,6 +672,7 @@
     stubs(g, L, info, inEnd);
     if (GATE_TYPES.indexOf(t) >= 0 || t === 'buffer' || t === 'not') drawGate(g, comp, L, info);
     else if (t === 'dff' || t === 'tff' || t === 'jkff' || t === 'srlatch') drawFF(g, comp, L, info);
+    else if (t === 'ic') drawChip(g, comp, L, info);
     else if (DRAW[t]) DRAW[t](g, comp, L, info);
     else {
       g.fillStyle = COLORS.fill; g.strokeStyle = COLORS.stroke; g.lineWidth = 2;
@@ -541,6 +700,8 @@
   var LogicDefs = {
     GRID: GRID, DEFS: DEFS, CATEGORIES: CATEGORIES, sizeOf: sizeOf, pinsOf: pinsOf,
     drawComponent: drawComponent, COLORS: COLORS,
+    CHIPS: CHIPS, setChip: setChip, removeChip: removeChip, chipOf: chipOf, chipIO: chipIO,
+    chipStateful: chipStateful, chipsUsedBy: chipsUsedBy,
     THEMES: THEMES, setTheme: setTheme, currentTheme: currentTheme
   };
 

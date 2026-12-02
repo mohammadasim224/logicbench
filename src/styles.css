@@ -74,6 +74,8 @@ button.fun-a { background: var(--grad-a); }
 button.fun-b { background: var(--grad-b); }
 button.fun-c { background: var(--grad-c); }
 button.fun-free { background: linear-gradient(135deg, #22c55e, #14b8a6); }
+button.fun-chip { background: linear-gradient(135deg, #a78bfa, #ec4899); }
+button.fun:disabled { opacity: .45; cursor: not-allowed; filter: none; }
 button.fun:hover { filter: brightness(1.1); box-shadow: 0 6px 20px rgba(124, 92, 255, .35); }
 button.ghost { background: transparent; }
 button.primary { background: var(--grad-a); color: #fff; border: none; font-weight: 600; }
@@ -85,8 +87,14 @@ button { white-space: nowrap; }
 .brand { flex-shrink: 0; }
 #toolbar { min-width: 0; }
 /* keep the toolbar on one line: progressively drop labels as the window narrows */
-@media (max-width: 1500px) { .group:not(.learn) button span, #themeSeg button span { display: none; } }
-@media (max-width: 1150px) { .group.learn button span, .brand-text { display: none; } }
+/* the toolbar sheds text in steps as the window narrows; Free Build and Make Chip keep theirs longest */
+@media (max-width: 1860px) { .group:not(.learn) button span, #themeSeg button span { display: none; } }
+@media (max-width: 1640px) { .group.learn button:not(.fun-free):not(.fun-chip) span, .brand-text { display: none; } }
+@media (max-width: 1340px) { .group.learn button span { display: none; } }
+@media (max-width: 1180px) { #themeSeg, #zoomLabel { display: none; } }
+/* last resort on very narrow windows: scroll the toolbar sideways instead of cutting buttons off */
+#toolbar { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+#toolbar::-webkit-scrollbar { display: none; }
 
 /* ---------- palette ---------- */
 #palette { grid-area: pal; background: var(--panel); border-right: 1px solid var(--border); overflow-y: auto; padding: 10px; }
@@ -121,9 +129,31 @@ button { white-space: nowrap; }
 #stage.drop-target { box-shadow: inset 0 0 0 3px var(--accent); }
 
 /* challenge bar */
-#challengeBar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 14px; max-width: calc(100% - 32px);
+#challengeBar, #chipBar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 14px; max-width: calc(100% - 32px);
   padding: 10px 12px 10px 16px; border-radius: 16px; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--border); box-shadow: var(--shadow); backdrop-filter: blur(8px); }
-#challengeBar .cb-emoji { font-size: 26px; }
+#challengeBar .cb-emoji, #chipBar .cb-emoji { font-size: 26px; }
+#chipBar .cb-text { display: flex; flex-direction: column; min-width: 0; }
+#chipBar .cb-title { font-weight: 700; font-size: 14px; }
+#chipBar .cb-goal { color: var(--muted); font-size: 12px; }
+#chipBar[hidden] { display: none; }
+/* custom chips */
+.pal-make { grid-column: 1 / -1; width: 100%; justify-content: center; margin-bottom: 2px; }
+.pal-empty { grid-column: 1 / -1; font-size: 12px; color: var(--muted); line-height: 1.5; margin: 2px 2px 6px; }
+#chipDialog { width: min(520px, calc(100vw - 32px)); }
+#chipDialog .dfield { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; }
+#chipDialog .dfield label { font-weight: 600; font-size: 13px; }
+#chipDialog input[type=text] { font-size: 15px; padding: 8px 10px; }
+.swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+.swatches button { width: 28px; height: 28px; min-width: 0; padding: 0; border-radius: 50%; border: 2px solid transparent; background: var(--sw); }
+.swatches button.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--panel) inset; }
+.chip-pins { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.chip-pins h4 { margin: 6px 0; font-size: 13px; }
+.chip-pins ul { margin: 0; padding-left: 18px; min-height: 22px; font-weight: 600; }
+.chip-pins li.none { list-style: none; margin-left: -18px; color: var(--muted); font-weight: 400; }
+.chip-note { min-height: 20px; font-size: 13px; color: var(--muted); }
+.chip-note.warn { color: var(--warn); }
+.chip-note.bad { color: #f43f5e; font-weight: 600; }
+#props .chip-actions { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
 #challengeBar .cb-text { display: flex; flex-direction: column; min-width: 0; }
 #challengeBar .cb-title { font-weight: 700; font-size: 14px; }
 #challengeBar .cb-goal { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 520px; }

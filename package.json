@@ -9,7 +9,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node test/sim.test.js && node test/content.test.js",
+    "test": "node test/sim.test.js && node test/content.test.js && node test/chips.test.js",
     "dist:win": "electron-builder --win --x64",
     "dist:mac": "electron-builder --mac --universal"
   },

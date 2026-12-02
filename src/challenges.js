@@ -11,7 +11,7 @@
   // ---------- helpers ----------
   function isGateType(type, LogicDefs) {
     var d = LogicDefs && LogicDefs.DEFS && LogicDefs.DEFS[type];
-    if (d) return d.category === 'Gates' || d.category === 'Flip-Flops';
+    if (d) return d.category === 'Gates' || d.category === 'Flip-Flops' || d.category === 'Chips';
     return !!FALLBACK_GATES[type];
   }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -20,9 +20,16 @@
   function isInput(c) { return c.type === 'switch' || c.type === 'button'; }
   function byPosition(a, b) { return (a.y - b.y) || (a.x - b.x); }
 
-  function countGates(circuit, LogicDefs) {
-    var n = 0, comps = (circuit && circuit.components) || [];
-    for (var i = 0; i < comps.length; i++) if (isGateType(comps[i].type, LogicDefs)) n++;
+  // A custom chip counts as all the gates inside it, so packing gates into a
+  // chip never earns extra stars.
+  function countGates(circuit, LogicDefs, depth) {
+    var LD = LogicDefs || root.LogicDefs, n = 0, comps = (circuit && circuit.components) || [];
+    for (var i = 0; i < comps.length; i++) {
+      if (comps[i].type === 'ic') {
+        var def = LD && LD.chipOf ? LD.chipOf(comps[i]) : null;
+        if (def && (depth || 0) < 12) n += countGates(def.circuit, LD, (depth || 0) + 1);
+      } else if (isGateType(comps[i].type, LD)) n++;
+    }
     return n;
   }
 
