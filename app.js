@@ -39,8 +39,9 @@
   let animating = false;
   const spawnAt = new Map();   // comp id -> time placed (pop-in animation)
   const prevBulb = new Map();  // bulb id -> last lit state (sparkles)
-  const CAT_COLORS = { Inputs: '#4ade80', Outputs: '#fbbf24', Gates: '#60a5fa', 'Flip-Flops': '#2dd4bf', Other: '#a78bfa' };
-  const CAT_EMOJI = { Inputs: '🎛️', Outputs: '💡', Gates: '🔀', 'Flip-Flops': '🧠', Other: '🏷️' };
+  const CAT_COLORS = { Inputs: '#4ade80', Outputs: '#fbbf24', Gates: '#60a5fa', 'Flip-Flops': '#2dd4bf', Other: '#a78bfa', Chips: '#ec4899' };
+  const CAT_EMOJI = { Inputs: '🎛️', Outputs: '💡', Gates: '🔀', 'Flip-Flops': '🧠', Other: '🏷️', Chips: '🧩' };
+  let editingChipId = null;    // set while "looking inside" a chip to change it
   const prefs = loadPrefs();
   let themeMode = ['light', 'dark', 'auto'].includes(prefs.theme) ? prefs.theme : 'dark'; // user's choice
   let theme = 'dark'; // effective theme actually shown
@@ -251,6 +252,7 @@
       challenge: challenge ? challenge.id : undefined,
       components: circuit.components,
       wires: circuit.wires,
+      chips: usedChipDefs(circuit),
     }, null, 2);
   }
   function loadText(text, path) {
@@ -263,6 +265,7 @@
       toast('Could not open file: not a LogicBench circuit', true);
       return false;
     }
+    const addedChips = mergeChips(data.chips);
     const unknown = data.components.filter((c) => !DEFS[c.type]);
     const comps = data.components.filter((c) => DEFS[c.type]).map((c) => ({
       id: String(c.id), type: c.type, x: Number(c.x) || 0, y: Number(c.y) || 0, rot: ((c.rot | 0) % 4 + 4) % 4,
@@ -284,6 +287,7 @@
     docName = opts.name || null;
     const ch = opts.challenge || (data.challenge && window.LogicChallenges && window.LogicChallenges.list.find((x) => x.id === data.challenge));
     setChallenge(ch || null);
+    setEditingChip(opts.editChip || null);
     prevBulb.clear();
     setClean();
     closeDialog('welcomeDialog');
@@ -295,6 +299,7 @@
     }
     refreshProps();
     if (unknown.length) toast(`Skipped ${unknown.length} unknown component(s)`, true);
+    else if (addedChips) toast(`Opened ${opts.name || fileName()} · added ${addedChips} chip${addedChips === 1 ? '' : 's'} to My Chips`);
     else if (!opts.quiet) toast('Opened ' + (opts.name || fileName()));
     return true;
   }
@@ -315,6 +320,7 @@
     undoStack = []; redoStack = []; selection.clear();
     filePath = null; docName = null;
     setChallenge(null);
+    setEditingChip(null);
     view.x = 60; view.y = 60; view.zoom = 1; updateZoomLabel();
     setClean(); refreshProps();
     return true;
@@ -357,10 +363,16 @@
 
   // ---------- edit commands ----------
   function addComponent(type, wx, wy) {
+    let chipId = null;
+    if (typeof type === 'string' && type.startsWith('ic:')) {
+      chipId = type.slice(3); type = 'ic';
+      if (!LD.CHIPS[chipId]) return;
+      if (chipsLocked()) { toast('Chips are locked in this challenge — click 🧪 Build freely to use them'); return; }
+    }
     const d = DEFS[type];
     if (!d) return;
     mutate(() => {
-      const c = { id: newId('c'), type, x: 0, y: 0, props: JSON.parse(JSON.stringify(d.defaults || {})) };
+      const c = { id: newId('c'), type, x: 0, y: 0, props: chipId ? { chip: chipId } : JSON.parse(JSON.stringify(d.defaults || {})) };
       autoName(c);
       const s = sizeOf(c);
       c.x = snap(wx - s.w / 2);
@@ -964,11 +976,76 @@
       }
       list.appendChild(grid);
     }
+    buildChipPalette(list, q);
+  }
+  // "My Chips": the chips you made, plus the button that makes one
+  function buildChipPalette(list, q) {
+    const chips = chipList().filter((d) => !q || d.name.toLowerCase().includes(q));
+    if (q && !chips.length && !'my chips'.includes(q)) return;
+    const color = CAT_COLORS.Chips, locked = chipsLocked();
+    const title = document.createElement('div');
+    title.className = 'cat-title';
+    title.style.setProperty('--cat', color);
+    title.textContent = 'My Chips';
+    list.appendChild(title);
+    const grid = document.createElement('div');
+    grid.className = 'cat-grid';
+    const make = document.createElement('button');
+    make.className = 'fun fun-chip pal-make';
+    make.textContent = '🧩 Make a chip';
+    make.title = 'Turn your circuit (or the selected parts) into one reusable part';
+    make.addEventListener('click', () => run('makeChip'));
+    grid.appendChild(make);
+    if (!chips.length) {
+      const p = document.createElement('p');
+      p.className = 'pal-empty';
+      p.textContent = 'Build something with switches, gates and bulbs, then make it a chip. It shows up here so you can use it again and again.';
+      grid.appendChild(p);
+    }
+    for (const def of chips) {
+      const item = document.createElement('div');
+      item.className = 'pal-item' + (locked ? ' disabled' : '');
+      item.style.setProperty('--cat', def.color || color);
+      item.draggable = !locked;
+      const io = LD.chipIO(def);
+      item.title = `${def.name} — your chip: ${io.inputs.length} in, ${io.outputs.length} out. Drag it in, or right-click for more.`;
+      const cv = document.createElement('canvas');
+      const dpr = window.devicePixelRatio || 1;
+      cv.width = 78 * dpr; cv.height = 50 * dpr;
+      drawPreview(cv, 'ic:' + def.id, dpr);
+      const lbl = document.createElement('span');
+      lbl.textContent = def.name;
+      item.append(cv, lbl);
+      item.addEventListener('dragstart', (e) => {
+        e.dataTransfer.setData('application/x-logicbench', 'ic:' + def.id);
+        e.dataTransfer.effectAllowed = 'copy';
+      });
+      item.addEventListener('click', () => {
+        if (locked) { toast('Chips are locked in this challenge — click 🧪 Build freely to use them'); return; }
+        const r = canvas.getBoundingClientRect();
+        const w = screenToWorld(r.width / 2, r.height / 2);
+        addOffset = (addOffset + 1) % 8;
+        addComponent('ic:' + def.id, w.x + addOffset * 20 - 70, w.y + addOffset * 20 - 70);
+      });
+      item.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        renderCtx([
+          { head: `🧩 ${def.name}` },
+          { icon: '🔍', label: 'Look inside / change it', act: () => lookInsideChip(def.id) },
+          { icon: '✏️', label: 'Rename or recolour…', act: () => openChipDialog({ editId: def.id }) },
+          { sep: true },
+          { icon: '🗑', label: 'Delete chip', danger: true, act: () => deleteChip(def.id) },
+        ], e.clientX, e.clientY);
+      });
+      grid.appendChild(item);
+    }
+    list.appendChild(grid);
   }
   $('paletteSearch').addEventListener('input', buildPalette);
   function drawPreview(cv, type, dpr) {
     const g = cv.getContext('2d');
-    const c = { id: 'preview', type, x: 0, y: 0, props: JSON.parse(JSON.stringify(DEFS[type].defaults || {})) };
+    const c = type.startsWith('ic:') ? { id: 'preview', type: 'ic', x: 0, y: 0, props: { chip: type.slice(3) } }
+      : { id: 'preview', type, x: 0, y: 0, props: JSON.parse(JSON.stringify(DEFS[type].defaults || {})) };
     if (type === 'label') c.props.text = 'Text';
     if (type === 'switch') c.props.on = true;
     const s = sizeOf(c);
@@ -979,6 +1056,7 @@
     g.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * (39 - (left + bw / 2) * scale), dpr * (25 - (s.h / 2) * scale));
     try {
       const lit = type === 'switch' || type === 'bulb' || type === 'high' || type === 'clock';
+      if (c.type === 'ic') { drawComponent(g, c, { ins: [], outs: [], st: {}, selected: false, time: 0 }); return; }
       drawComponent(g, c, { ins: lit ? [1, 1, 1, 1] : [], outs: lit ? [1, 0] : [], st: {}, selected: false, time: 0 });
     } catch (e) { console.error('preview failed', type, e); }
   }
@@ -1015,6 +1093,7 @@
           <li>Right-click a part for more options.</li>
           <li>Wheel zooms, right-drag pans.</li>
           <li>Ctrl+K shows the truth table.</li>
+          <li>🧩 <b>Make Chip</b> packs your circuit into one part you can reuse.</li>
         </ul>`;
       return;
     }
@@ -1036,6 +1115,7 @@
     const h = document.createElement('h3');
     h.textContent = `${CAT_EMOJI[d.category] || '🔧'} ${d.label}`;
     panel.appendChild(h);
+    if (comp.type === 'ic') { chipProps(panel, comp); return; }
     if (d.description) {
       const card = document.createElement('div');
       card.className = 'info-card';
@@ -1054,6 +1134,55 @@
       b.addEventListener('click', () => { comp.props.on = !comp.props.on; markDirty(); refreshProps(true); });
       f.appendChild(b);
       panel.appendChild(f);
+    }
+    const live = document.createElement('div');
+    live.id = 'livePins';
+    live.className = 'live-pins';
+    const lh = document.createElement('h4');
+    lh.textContent = 'Live signals';
+    panel.append(lh, live);
+    panel.appendChild(actionRow());
+    refreshLiveProps();
+  }
+  function chipProps(panel, comp) {
+    const def = LD.chipOf(comp);
+    panel.querySelector('h3').textContent = `🧩 ${def ? def.name : 'Missing chip'}`;
+    const card = document.createElement('div');
+    card.className = 'info-card';
+    card.style.setProperty('--cat', (def && def.color) || CAT_COLORS.Chips);
+    if (!def) {
+      card.textContent = 'This chip is not in My Chips any more, so it does nothing. Delete it, or open a saved file that contains the chip.';
+      panel.appendChild(card);
+      panel.appendChild(actionRow());
+      return;
+    }
+    const io = LD.chipIO(def);
+    const list = (a) => (a.length ? a.map((p) => esc(p.name)).join(', ') : 'none');
+    card.innerHTML = `Your own chip. <b>Inputs:</b> ${list(io.inputs)}<br><b>Outputs:</b> ${list(io.outputs)}` +
+      (LD.chipStateful(def) ? '<br><span class="muted">It has memory inside, so each copy remembers on its own.</span>' : '');
+    panel.appendChild(card);
+    const acts = document.createElement('div');
+    acts.className = 'chip-actions';
+    const b1 = document.createElement('button');
+    b1.textContent = '🔍 Look inside';
+    b1.title = 'Open the circuit inside this chip to see or change it';
+    b1.addEventListener('click', () => lookInsideChip(def.id));
+    const b2 = document.createElement('button');
+    b2.textContent = '✏️ Rename / colour';
+    b2.addEventListener('click', () => openChipDialog({ editId: def.id }));
+    acts.append(b1, b2);
+    panel.appendChild(acts);
+    if (!LD.chipStateful(def) && io.inputs.length && io.inputs.length <= 4 && window.LogicChallenges) {
+      const tt = window.LogicChallenges.truthTable(def.circuit, LD, window.LogicSim);
+      if (!tt.error) {
+        const wrap = document.createElement('div');
+        wrap.style.marginBottom = '12px';
+        wrap.innerHTML = '<table class="tt"><tr>' + tt.inputs.map((n) => `<th>${esc(n)}</th>`).join('') +
+          tt.outputs.map((n, i) => `<th class="out${i === 0 ? ' sep' : ''}">${esc(n)}</th>`).join('') + '</tr>' +
+          tt.rows.map((r) => '<tr>' + r.in.map((v) => `<td class="v${v}">${v}</td>`).join('') +
+            r.out.map((v, i) => `<td class="v${v === 1 ? 1 : 0}${i === 0 ? ' sep' : ''}">${esc(v)}</td>`).join('') + '</tr>').join('') + '</table>';
+        panel.appendChild(wrap);
+      }
     }
     const live = document.createElement('div');
     live.id = 'livePins';
@@ -1448,6 +1577,210 @@
     if (challenge) return leaveChallenge();
     if (await cmdNew()) toast('🧪 Free Build — blank canvas, every part unlocked');
   }
+  // ---------- custom chips ----------
+  const CHIP_KEY = 'logicbench.chips';
+  const CHIP_COLORS = ['#a78bfa', '#22c55e', '#3b82f6', '#f59e0b', '#ef4444', '#ec4899', '#14b8a6', '#eab308'];
+  const chipsLocked = () => !!(challenge && challenge.allowed);
+  function validChip(d) {
+    return !!(d && typeof d.id === 'string' && d.id && d.circuit && Array.isArray(d.circuit.components) && Array.isArray(d.circuit.wires));
+  }
+  function chipList() { return Object.values(LD.CHIPS).sort((a, b) => (a.created || 0) - (b.created || 0)); }
+  function loadChips() {
+    try {
+      const all = JSON.parse(localStorage.getItem(CHIP_KEY) || '[]');
+      if (Array.isArray(all)) all.forEach((d) => { if (validChip(d)) LD.setChip(d); });
+    } catch (_) { /* storage unavailable */ }
+  }
+  function saveChips() {
+    try { localStorage.setItem(CHIP_KEY, JSON.stringify(chipList())); } catch (_) { toast('Could not remember chips in this browser — save your circuit to keep them', true); }
+  }
+  // chips used by a circuit (nested ones too), for embedding in a saved file
+  function usedChipDefs(c) {
+    const ids = Object.keys(LD.chipsUsedBy(c));
+    const defs = ids.map((id) => LD.CHIPS[id]).filter(Boolean);
+    return defs.length ? defs : undefined;
+  }
+  // chips that arrive inside a file join My Chips (ones you already have are kept as they are)
+  function mergeChips(list) {
+    if (!Array.isArray(list)) return 0;
+    let added = 0;
+    for (const d of list) {
+      if (!validChip(d) || LD.CHIPS[d.id]) continue;
+      LD.setChip({ id: d.id, name: String(d.name || 'Chip').slice(0, 24), color: d.color || CHIP_COLORS[0], created: d.created || Date.now(), circuit: d.circuit });
+      added++;
+    }
+    if (added) { saveChips(); buildPalette(); }
+    return added;
+  }
+  // what goes into a new chip: the selected parts (two or more), else the whole canvas
+  function chipSource() {
+    const sel = circuit.components.filter((c) => selection.has(c.id));
+    const comps = sel.length > 1 ? sel : circuit.components;
+    const ids = new Set(comps.map((c) => c.id));
+    const wires = circuit.wires.filter((w) => ids.has(w.from.c) && ids.has(w.to.c));
+    return { circuit: JSON.parse(JSON.stringify({ components: comps, wires })), partial: comps !== circuit.components };
+  }
+  let chipDlg = null; // state of the open chip dialog
+  function makeChipCmd() {
+    if (challenge) { toast('Chips are made in Free Build — click 🧪 Build freely first'); return; }
+    if (!circuit.components.some((c) => c.type !== 'label')) {
+      toast('Build a circuit first: its switches become the chip\'s inputs and its bulbs become the outputs');
+      return;
+    }
+    const editing = editingChipId ? LD.CHIPS[editingChipId] : null;
+    openChipDialog(editing ? { prefill: editing } : {});
+  }
+  function openChipDialog(opts) {
+    const editDef = opts.editId ? LD.CHIPS[opts.editId] : null;
+    const src = editDef ? { circuit: editDef.circuit, partial: false } : chipSource();
+    const io = LD.chipIO({ circuit: src.circuit });
+    const base = editDef || opts.prefill;
+    chipDlg = { editId: editDef ? editDef.id : null, src, io, color: base ? base.color : CHIP_COLORS[chipList().length % CHIP_COLORS.length] };
+    $('chipTitle').textContent = editDef ? '🧩 Rename or recolour chip' : '🧩 Make a chip';
+    $('chipSource').innerHTML = editDef ? 'Change the name or colour. Every copy of the chip updates.'
+      : src.partial ? `Making a chip from the <b>${src.circuit.components.length} selected parts</b>.`
+        : 'Making a chip from <b>everything on the canvas</b>. (Select some parts first to use only those.)';
+    $('chipName').value = base ? base.name : '';
+    $('chipName').placeholder = `e.g. Half Adder`;
+    const sw = $('chipColors');
+    sw.innerHTML = '';
+    for (const col of CHIP_COLORS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.style.setProperty('--sw', col);
+      b.title = col;
+      b.className = col === chipDlg.color ? 'on' : '';
+      b.addEventListener('click', () => { chipDlg.color = col; sw.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); });
+      sw.appendChild(b);
+    }
+    const fill = (el, pins, none) => { el.innerHTML = pins.length ? pins.map((p) => `<li>${esc(p.name)}</li>`).join('') : `<li class="none">${none}</li>`; };
+    fill($('chipIns'), io.inputs, 'none — add a Switch');
+    fill($('chipOuts'), io.outputs, 'none — add a Light Bulb');
+    updateChipDialog();
+    openDialog('chipDialog');
+    setTimeout(() => { $('chipName').focus(); $('chipName').select(); }, 30);
+  }
+  function chipByName(name) {
+    const n = name.trim().toLowerCase();
+    return chipList().find((c) => c.name.toLowerCase() === n) || null;
+  }
+  function updateChipDialog() {
+    if (!chipDlg) return;
+    const name = $('chipName').value.trim(), note = $('chipNote'), btn = $('chipCreate');
+    const same = name ? chipByName(name) : null;
+    note.className = 'chip-note';
+    btn.disabled = false;
+    if (chipDlg.editId) {
+      btn.textContent = 'Save';
+      if (same && same.id !== chipDlg.editId) { note.textContent = `You already have a chip called “${same.name}”. Pick another name.`; note.classList.add('bad'); btn.disabled = true; }
+      else note.textContent = '';
+      return;
+    }
+    btn.textContent = same ? 'Replace chip' : 'Create chip';
+    if (!chipDlg.io.outputs.length) {
+      note.textContent = 'Add at least one Light Bulb: bulbs become the chip\'s output pins.';
+      note.classList.add('bad'); btn.disabled = true;
+    } else if (same && LD.chipsUsedBy(chipDlg.src.circuit)[same.id]) {
+      note.textContent = `This circuit uses “${same.name}” inside it, so it can't replace it. Pick another name.`;
+      note.classList.add('bad'); btn.disabled = true;
+    } else if (same) {
+      note.textContent = `You already have “${same.name}”. This replaces it, and every copy you've placed updates.`;
+      note.classList.add('warn');
+    } else if (!chipDlg.io.inputs.length) {
+      note.textContent = 'No switches, so the chip will have no input pins (fine for something like a blinker).';
+    } else note.textContent = 'Tip: name your switches and bulbs (right-click → Rename) to label the pins.';
+  }
+  $('chipName').addEventListener('input', updateChipDialog);
+  $('chipName').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !$('chipCreate').disabled) { e.preventDefault(); $('chipCreate').click(); } });
+  $('chipCancel').addEventListener('click', () => closeDialog('chipDialog'));
+  $('chipCreate').addEventListener('click', () => {
+    if (!chipDlg || $('chipCreate').disabled) return;
+    const name = $('chipName').value.trim().slice(0, 24) || `Chip ${chipList().length + 1}`;
+    if (chipDlg.editId) {
+      const old = LD.CHIPS[chipDlg.editId];
+      if (old) { LD.setChip(Object.assign({}, old, { name, color: chipDlg.color })); saveChips(); }
+      afterChipChange();
+      closeDialog('chipDialog');
+      toast(`🧩 Chip saved as “${name}”`);
+      return;
+    }
+    const same = chipByName(name);
+    storeChip(same ? same.id : null, name, chipDlg.color, chipDlg.src.circuit);
+    if (same && same.id === editingChipId && !chipDlg.src.partial) setClean();
+    closeDialog('chipDialog');
+    toast(same ? `🧩 “${name}” replaced — every copy now works the new way` : `🧩 “${name}” is ready — drag it in from My Chips (bottom left)`);
+    sfx('place');
+    scrollToChips();
+  });
+  function storeChip(id, name, color, chipCircuit) {
+    const old = id ? LD.CHIPS[id] : null;
+    const def = {
+      id: id || 'chip' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      name, color, created: old ? old.created : Date.now(),
+      circuit: JSON.parse(JSON.stringify({ components: chipCircuit.components, wires: chipCircuit.wires })),
+    };
+    LD.setChip(def);
+    saveChips();
+    afterChipChange();
+    return def;
+  }
+  // a chip's pins may have changed: drop wires to pins that are gone and redraw
+  function afterChipChange() {
+    pruneWires(); reindex(); buildPalette(); refreshProps(true); updateChipBar(); needsRender = true;
+  }
+  function scrollToChips() {
+    const t = [...document.querySelectorAll('#paletteList .cat-title')].find((x) => x.textContent === 'My Chips');
+    const pal = $('palette');
+    if (t && pal) pal.scrollTo({ top: Math.max(0, t.getBoundingClientRect().top - pal.getBoundingClientRect().top + pal.scrollTop - 8), behavior: 'smooth' });
+  }
+  async function lookInsideChip(id) {
+    const def = LD.CHIPS[id];
+    if (!def) return;
+    if (!(await confirmIfDirty())) return;
+    loadData(JSON.parse(JSON.stringify({ components: def.circuit.components, wires: def.circuit.wires })), null, { name: def.name, fit: true, quiet: true, editChip: id });
+    toast(`🔍 Inside “${def.name}” — change it, then click 💾 Save chip`);
+  }
+  function setEditingChip(id) { editingChipId = id && LD.CHIPS[id] ? id : null; updateChipBar(); }
+  function updateChipBar() {
+    const bar = $('chipBar');
+    const def = editingChipId ? LD.CHIPS[editingChipId] : null;
+    if (!def) { editingChipId = null; bar.hidden = true; bar.innerHTML = ''; return; }
+    bar.hidden = false;
+    bar.innerHTML = `<span class="cb-emoji">🧩</span>
+      <div class="cb-text"><span class="cb-title"></span><span class="cb-goal">Change the circuit, then save. Every copy of the chip updates.</span></div>
+      <button id="chipSaveBtn" class="fun fun-chip">💾 Save chip</button>
+      <button id="chipCloseBtn" class="ghost icon-only" title="Stop editing this chip (keeps the circuit on the canvas)">✕</button>`;
+    bar.querySelector('.cb-title').textContent = `Inside chip “${def.name}”`;
+    $('chipSaveBtn').addEventListener('click', saveEditedChip);
+    $('chipCloseBtn').addEventListener('click', () => { setEditingChip(null); toast('Stopped editing the chip. This is now a normal circuit.'); });
+  }
+  function saveEditedChip() {
+    const def = editingChipId ? LD.CHIPS[editingChipId] : null;
+    if (!def) return;
+    const io = LD.chipIO({ circuit });
+    if (!io.outputs.length) { toast('A chip needs at least one Light Bulb for its outputs', true); return; }
+    if (LD.chipsUsedBy(circuit)[def.id]) { toast(`“${def.name}” can't contain itself — remove that copy first`, true); return; }
+    storeChip(def.id, def.name, def.color, circuit);
+    setClean();
+    toast(`🧩 “${def.name}” saved — every copy now works the new way`);
+    sfx('place');
+  }
+  function deleteChip(id) {
+    const def = LD.CHIPS[id];
+    if (!def) return;
+    const here = circuit.components.filter((c) => c.type === 'ic' && c.props.chip === id).length;
+    const inside = chipList().filter((d) => d.id !== id && LD.chipsUsedBy(d.circuit)[id]).map((d) => d.name);
+    let msg = `Delete the chip “${def.name}” from My Chips?`;
+    if (here) msg += `\n\n${here} cop${here === 1 ? 'y is' : 'ies are'} on this canvas and will stop working.`;
+    if (inside.length) msg += `\n\nThese chips use it inside and will stop working: ${inside.join(', ')}.`;
+    if (!window.confirm(msg)) return;
+    LD.removeChip(id);
+    if (editingChipId === id) editingChipId = null;
+    saveChips();
+    afterChipChange();
+    toast(`Deleted “${def.name}”`);
+  }
+
   function checkChallenge() {
     if (!challenge) return;
     const res = window.LogicChallenges.check(challenge, circuit, LD, window.LogicSim);
@@ -1579,6 +1912,11 @@
       if (!many) {
         if ((d.props || []).some((p) => p.key === 'name')) items.push({ icon: '✏️', label: comp.props.name ? 'Rename…' : 'Add a name…', act: () => focusProp('name') });
         if (comp.type === 'label') items.push({ icon: '✏️', label: 'Edit text…', act: () => focusProp('text') });
+        if (comp.type === 'ic' && LD.chipOf(comp)) {
+          items[0].head = `🧩 ${LD.chipOf(comp).name}`;
+          items.push({ icon: '🔍', label: 'Look inside / change it', act: () => lookInsideChip(comp.props.chip) });
+          items.push({ icon: '✏️', label: 'Rename or recolour chip…', act: () => openChipDialog({ editId: comp.props.chip }) });
+        }
         if (d.interactive === 'toggle') items.push({ icon: comp.props.on ? '⭘' : '⏻', label: comp.props.on ? 'Turn off' : 'Turn on', act: () => { comp.props.on = !comp.props.on; sfx(comp.props.on ? 'on' : 'off'); markDirty(); refreshProps(true); } });
         const editable = (d.props || []).filter((p) => p.key !== 'name' && p.key !== 'text' && p.key !== 'on');
         if (editable.length) items.push({ icon: '⚙️', label: `Change ${editable.map((p) => p.label.toLowerCase()).join(', ')}…`, act: () => focusProp(editable[0].key) });
@@ -1598,6 +1936,7 @@
       items.push({ icon: '⬆️', label: 'Bring to front', act: () => reorder(true) });
       items.push({ icon: '⬇️', label: 'Send to back', act: () => reorder(false) });
       items.push({ icon: '🔌', label: 'Disconnect all wires', act: disconnectSelection });
+      if (many && !challenge) items.push({ icon: '🧩', label: 'Make a chip from these parts…', act: makeChipCmd });
       sep();
       items.push({ icon: '🗑', label: many ? `Delete ${selection.size} items` : 'Delete', key: 'Del', danger: true, act: deleteSelection });
     } else if (wire) {
@@ -1625,6 +1964,7 @@
         items.push({ icon: '↺', label: 'Rotate whole circuit left', key: 'Shift+R', act: () => rotateSelection(-1) });
         items.push({ icon: '⤢', label: 'Fit to window', key: 'Ctrl+1', act: fitView });
         items.push({ icon: '▦', label: 'Truth table', key: 'Ctrl+K', act: showTruthTable });
+        if (!challenge) items.push({ icon: '🧩', label: 'Make a chip from this circuit…', key: 'Ctrl+Shift+K', act: makeChipCmd });
       }
     }
     needsRender = true;
@@ -1709,6 +2049,7 @@
       case 'about': return openDialog('aboutDialog');
       case 'welcome': return showWelcome();
       case 'freeBuild': return freeBuild();
+      case 'makeChip': return makeChipCmd();
       case 'examples': return showExamples();
       case 'challenges': return showChallenges();
       case 'truthTable': return showTruthTable();
@@ -1741,7 +2082,7 @@
     // In Electron the application menu owns Ctrl shortcuts; in a browser handle them here.
     if (mod && !isElectron) {
       const k = e.key.toLowerCase();
-      const map = { n: 'new', o: 'open', s: e.shiftKey ? 'saveAs' : 'save', e: 'exportPng', z: e.shiftKey ? 'redo' : 'undo', y: 'redo', x: 'cut', c: 'copy', v: 'paste', d: 'duplicate', a: 'selectAll', '=': 'zoomIn', '+': 'zoomIn', '-': 'zoomOut', '0': 'zoomReset', '1': 'fit', g: 'toggleGrid', k: 'truthTable', t: 'toggleTheme', m: 'toggleSound' };
+      const map = { n: 'new', o: 'open', s: e.shiftKey ? 'saveAs' : 'save', e: 'exportPng', z: e.shiftKey ? 'redo' : 'undo', y: 'redo', x: 'cut', c: 'copy', v: 'paste', d: 'duplicate', a: 'selectAll', '=': 'zoomIn', '+': 'zoomIn', '-': 'zoomOut', '0': 'zoomReset', '1': 'fit', g: 'toggleGrid', k: e.shiftKey ? 'makeChip' : 'truthTable', t: 'toggleTheme', m: 'toggleSound' };
       if (map[k]) { e.preventDefault(); run(map[k]); return; }
     }
     if (!isElectron && e.key === 'F5') { e.preventDefault(); run(e.shiftKey ? 'resetSim' : 'toggleRun'); return; }
@@ -1809,6 +2150,7 @@
   applyTheme(themeMode, { silent: true });
   updateSoundBtn();
   updateStars();
+  loadChips();
   buildPalette();
   updateTitle();
   updateZoomLabel();

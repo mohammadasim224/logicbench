@@ -36,6 +36,7 @@
       </div>
       <div class="group learn">
         <button data-cmd="freeBuild" class="fun fun-free" title="Free Build — a blank canvas with every part unlocked. No challenge, build anything you like."><i class="ic">🧪</i><span>Free Build</span></button>
+        <button data-cmd="makeChip" class="fun fun-chip" title="Make Chip — turn your circuit (or the selected parts) into one reusable part. Switches become its inputs, bulbs its outputs."><i class="ic">🧩</i><span>Make Chip</span></button>
         <button data-cmd="examples" class="fun fun-a" title="Example circuits"><i class="ic">✨</i><span>Examples</span></button>
         <button data-cmd="challenges" class="fun fun-b" title="Challenges"><i class="ic">🏆</i><span>Challenges</span></button>
         <button data-cmd="truthTable" class="fun fun-c" title="Truth table of this circuit (Ctrl+K)"><i class="ic">▦</i><span>Truth Table</span></button>
@@ -73,6 +74,7 @@
         </div>
       </div>
       <div id="challengeBar" hidden></div>
+      <div id="chipBar" class="topbar" hidden></div>
     </main>
 
     <aside id="props" aria-label="Properties"></aside>
@@ -145,6 +147,20 @@
     <div id="truthBody"></div>
   </dialog>
 
+  <!-- Make / edit a custom chip -->
+  <dialog id="chipDialog">
+    <div class="dlg-head"><h2 id="chipTitle">🧩 Make a chip</h2><form method="dialog"><button class="ghost icon-only">✕</button></form></div>
+    <p class="muted" id="chipSource"></p>
+    <div class="dfield"><label for="chipName">Chip name</label><input id="chipName" type="text" maxlength="24" autocomplete="off" placeholder="e.g. Half Adder"></div>
+    <div class="dfield"><label>Colour</label><div id="chipColors" class="swatches"></div></div>
+    <div class="chip-pins">
+      <div><h4>Input pins <small class="muted">(your switches)</small></h4><ul id="chipIns"></ul></div>
+      <div><h4>Output pins <small class="muted">(your bulbs)</small></h4><ul id="chipOuts"></ul></div>
+    </div>
+    <p id="chipNote" class="chip-note"></p>
+    <div class="row-end"><button id="chipCancel" class="ghost">Cancel</button><button id="chipCreate" class="fun fun-chip">Create chip</button></div>
+  </dialog>
+
   <dialog id="shortcutsDialog">
     <div class="dlg-head"><h2>Keyboard shortcuts</h2><form method="dialog"><button class="ghost icon-only">✕</button></form></div>
     <table class="keys">
@@ -163,6 +179,7 @@
       <tr><td>Shift+click / drag box</td><td>Multi-select</td></tr>
       <tr><td>Drag from a connected input</td><td>Move or remove that wire</td></tr>
       <tr><td>Ctrl+K</td><td>Truth table</td></tr>
+      <tr><td>Ctrl+Shift+K</td><td>Make a chip from the circuit (or the selection)</td></tr>
       <tr><td>Ctrl+T / Ctrl+M</td><td>Theme / Sound</td></tr>
       <tr><td>F5 / Shift+F5</td><td>Pause clocks / Reset simulation</td></tr>
     </table>

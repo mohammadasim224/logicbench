@@ -56,6 +56,11 @@
  *   (frame) instead of aliasing to a frozen picture, and the bound stays
  *   maxSteps.
  *
+ * Custom chips ('ic'): each copy simulates its inner circuit to rest inside
+ *   its own eval(), so a chip acts like one part with one unit of delay. A chip
+ *   that holds memory (a flip-flop, a feedback loop or such a chip inside) is
+ *   frozen in relax passes exactly like a flip-flop; pure gate chips are not.
+ *
  * settle() only reports "settled" when a real step() changed nothing, so
  *   "settle() then step() reports no change" remains a valid stability test.
  *   A long chain of plain gates (no feedback) that needs more than K steps
@@ -71,9 +76,10 @@
     var DEFS = LogicDefs.DEFS;
     var pinsOf = LogicDefs.pinsOf;
 
-    function isFrozenInRelax(type) {
-      var d = DEFS[type];
-      return !!(d && d.category === 'Flip-Flops');
+    // Flip-flops, and chips that hold memory inside, are held still in relax passes.
+    function isFrozenInRelax(c) {
+      var d = DEFS[c.type];
+      return !!(d && (d.category === 'Flip-Flops' || (d.isStateful && d.isStateful(c))));
     }
 
     function evalComp(c, ins) {
@@ -96,7 +102,7 @@
       var changed = false;
       for (i = 0; i < comps.length; i++) {
         var c = comps[i];
-        if (isFrozenInRelax(c.type)) continue;
+        if (isFrozenInRelax(c)) continue;
         var n = pinsOf(c).inputs.length, z = new Array(n), list = incoming.get(c.id);
         for (j = 0; j < n; j++) z[j] = 0;
         for (j = 0; j < list.length; j++) {
@@ -116,7 +122,7 @@
     function sameOutputs(snapshot, circuit, gatesOnly) {
       var comps = circuit.components || [];
       for (var i = 0; i < comps.length; i++) {
-        if (gatesOnly && isFrozenInRelax(comps[i].type)) continue;
+        if (gatesOnly && isFrozenInRelax(comps[i])) continue;
         var a = snapshot.get(comps[i].id) || [], b = sim.out.get(comps[i].id) || [];
         for (var j = 0; j < Math.max(a.length, b.length); j++) if ((a[j] || 0) !== (b[j] || 0)) return false;
       }
