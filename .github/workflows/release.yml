@@ -51,9 +51,8 @@ jobs:
         run: |
           V=$(node -p "require('./package.json').version")
           if [ "v$V" != "$TAG" ]; then echo "::error::Tag $TAG does not match package.json version $V"; exit 1; fi
-      - run: npm run ${{ matrix.script }}
-        env:
-          GH_TOKEN: ${{ github.token }}
+      # --publish never: the release job below publishes, under the README's fixed file names
+      - run: npm run ${{ matrix.script }} -- --publish never
       - name: Collect files under their download names
         shell: bash
         run: |
